@@ -15,7 +15,7 @@
 RWTexture2D<float4> InOutColorBuffer;
 [[vk::binding(DISPLAY_TONEMAPPING_EXPOSURE_INPUT)]]
 RWTexture1D<float> InExposure;
-[[vk::binding(2)]]
+[[vk::binding(DISPLAY_TONEMAPPING_TONE_CURVE_INPUT)]]
 Sampler1D<float> AdaptiveCurve;
 
 layout(push_constant)

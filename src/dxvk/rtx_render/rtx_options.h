@@ -1221,15 +1221,6 @@ namespace dxvk {
                "Local tonemapping can result in better preservation of highlights and shadows in scenes with high amounts of dynamic range whereas global tonemapping may have to comprimise between over or underexposure.\n"
                "Alt selects the Alt RGB shoulder with the rtx.altTonemap exposure bias and no exposure adaptation.\n"
                "This option sets the Game default of rtx.tonemap.exposureMode and rtx.tonemap.curve, which select the exposure adaptation and the tone curve independently.");
-    static TonemappingMode effectiveTonemappingMode() {
-      switch (tonemappingMode()) {
-      case TonemappingMode::Local:
-      case TonemappingMode::Alt:
-        return tonemappingMode();
-      default:
-        return TonemappingMode::Global;
-      }
-    }
 
     RTX_OPTION("rtx", bool, useLegacyACES, true,
                "Selects the ACES fit of the Game default tone curve and of the local exposure analysis: true is the per-channel Narkowicz fit, false the Hill fit with its input and output color matrices. rtx.tonemap.acesFit selects the fit of an explicit ACES curve.");

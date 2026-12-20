@@ -50,8 +50,8 @@ type is Local (`DxvkLocalToneMapping::dispatchAnalysis`, which builds the exposu
 In HDR the curves' peak is peak white / paper white (`DxvkHdrOutput::relativePeak`), otherwise 1. The pass works in
 float32 and writes FP16. The dither pass that follows encodes the working buffer, see [HDR-OUTPUT.md](HDR-OUTPUT.md).
 
-**Resolution.** `DxvkToneMapping::resolvedCurve` and `resolvedExposureMode` return the user's choice, or
-`gameCurve` and `gameExposureMode` when it is Game default.
+**Resolution.** `DxvkToneMapping::resolveCurve` selects the curve, ACES fit and adaptive histogram together.
+`resolvedExposureMode` selects exposure independently. Each uses the game configuration for Game default.
 
 **Local exposure.** The pyramid is unchanged from the original local tone mapper. Its final-combine pass is gone:
 `local_exposure.slangh` reconstructs the guided gain per pixel inside the display pass (the `LOCAL_EXPOSURE=1` shader

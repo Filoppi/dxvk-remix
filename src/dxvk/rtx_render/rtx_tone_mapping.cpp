@@ -55,7 +55,7 @@ namespace dxvk {
       BEGIN_PARAMETER()
         RW_TEXTURE2D(DISPLAY_TONEMAPPING_COLOR_INPUT_OUTPUT)
         RW_TEXTURE1D_READONLY(DISPLAY_TONEMAPPING_EXPOSURE_INPUT)
-        SAMPLER1D(2)
+        SAMPLER1D(DISPLAY_TONEMAPPING_TONE_CURVE_INPUT)
         SAMPLER2D(LOCAL_EXPOSURE_ASSEMBLED_INPUT)
         SAMPLER2D(LOCAL_EXPOSURE_GUIDANCE_INPUT)
         TEXTURE2D(LOCAL_EXPOSURE_LUMINANCE_INPUT)
@@ -124,80 +124,49 @@ namespace dxvk {
 
   DxvkToneMapping::~DxvkToneMapping()  {  }
 
-  DxvkToneMapping::ExposureMode DxvkToneMapping::resolvedExposureMode() {
-    switch (exposureMode()) {
-    case ExposureMode::Global:
-    case ExposureMode::Local:
-    case ExposureMode::None:
-      return exposureMode();
-    default:
-      return gameExposureMode();
+  DxvkToneMapping::ExposureMode DxvkToneMapping::resolvedExposureMode(ExposureMode selected) {
+    if (selected >= ExposureMode::Global && selected <= ExposureMode::None) {
+      return selected;
     }
-  }
-
-  DxvkToneMapping::ExposureMode DxvkToneMapping::gameExposureMode() {
-    switch (RtxOptions::effectiveTonemappingMode()) {
+    switch (RtxOptions::tonemappingMode()) {
     case TonemappingMode::Local: return ExposureMode::Local;
     case TonemappingMode::Alt: return ExposureMode::None;
     default: return ExposureMode::Global;
     }
   }
 
-  DxvkToneMapping::Curve DxvkToneMapping::selectedCurve() {
-    return uint32_t(curve()) <= uint32_t(Curve::Adaptive) ? curve() : Curve::GameDefault;
-  }
-
-  DxvkToneMapping::Curve DxvkToneMapping::resolvedCurve() {
-    if (selectedCurve() != Curve::GameDefault) {
-      return selectedCurve();
+  DxvkToneMapping::CurveSettings DxvkToneMapping::resolveCurve(Curve selected) {
+    if (selected > Curve::GameDefault && selected <= Curve::Adaptive) {
+      const bool narkowicz = selected == Curve::Aces ? acesFit() == AcesFit::Narkowicz : RtxOptions::useLegacyACES();
+      return { selected, narkowicz, selected == Curve::Adaptive };
     }
-    return gameCurve();
-  }
 
-  DxvkToneMapping::Curve DxvkToneMapping::gameCurve() {
-    const auto legacy = RtxOptions::effectiveTonemappingMode();
-    if (legacy == TonemappingMode::Alt) {
-      return Curve::Alt;
+    const bool narkowicz = RtxOptions::useLegacyACES();
+    switch (RtxOptions::tonemappingMode()) {
+    case TonemappingMode::Local:
+      return { DxvkLocalToneMapping::gameFinalizesWithACES() ? Curve::Aces : Curve::None, narkowicz, false };
+    case TonemappingMode::Alt:
+      return { Curve::Alt, narkowicz, false };
+    default:
+      // The original global mapper applies the adaptive histogram before its optional ACES fit.
+      if (!tonemappingEnabled()) {
+        return { Curve::None, narkowicz, false };
+      }
+      return { finalizeWithACES() ? Curve::Aces : Curve::Adaptive, narkowicz, true };
     }
-    const bool aces = legacy == TonemappingMode::Local
-      ? DxvkLocalToneMapping::gameFinalizesWithACES() : (tonemappingEnabled() && finalizeWithACES());
-    if (aces) {
-      return Curve::Aces;
-    }
-    return legacy == TonemappingMode::Global && tonemappingEnabled() ? Curve::Adaptive : Curve::None;
   }
 
-  DxvkToneMapping::AcesFit DxvkToneMapping::resolvedAcesFit() {
-    if (selectedCurve() == Curve::Aces) {
-      return acesFit() == AcesFit::Narkowicz ? AcesFit::Narkowicz : AcesFit::Hill;
-    }
-    return gameAcesFit();
-  }
-
-  DxvkToneMapping::AcesFit DxvkToneMapping::gameAcesFit() {
-    return RtxOptions::useLegacyACES() ? AcesFit::Narkowicz : AcesFit::Hill;
-  }
-
-  bool DxvkToneMapping::legacyAltActive() {
-    return RtxOptions::effectiveTonemappingMode() == TonemappingMode::Alt;
+  bool DxvkToneMapping::useAltExposureBias() {
+    return exposureMode() == ExposureMode::GameDefault && RtxOptions::tonemappingMode() == TonemappingMode::Alt;
   }
 
   float DxvkToneMapping::globalExposureFactor() {
-    const bool legacyAlt = exposureMode() == ExposureMode::GameDefault && legacyAltActive();
-    return exp2f(legacyAlt ? AltTonemap::exposureBias() : exposureBias());
-  }
-
-  bool DxvkToneMapping::usesAdaptiveCurve() {
-    return resolvedCurve() == Curve::Adaptive || (selectedCurve() == Curve::GameDefault && gameAddsAdaptiveCurve());
-  }
-
-  bool DxvkToneMapping::gameAddsAdaptiveCurve() {
-    return RtxOptions::effectiveTonemappingMode() == TonemappingMode::Global && tonemappingEnabled();
+    return exp2f(useAltExposureBias() ? AltTonemap::exposureBias() : exposureBias());
   }
 
   float DxvkToneMapping::neuralRenderingExposureFactor() {
-    // The DLSS-NR passes expose with the selected tone mapper's bias. Their compression is the same for every curve.
-    return exp2f(legacyAltActive() ? AltTonemap::exposureBias() : exposureBias());
+    // Both DLSS-NR passes use the game's bias independently of the final display exposure override.
+    return exp2f(RtxOptions::tonemappingMode() == TonemappingMode::Alt ? AltTonemap::exposureBias() : exposureBias());
   }
 
   void DxvkToneMapping::prewarmShaders(DxvkPipelineManager& pipelineManager) const {
@@ -211,7 +180,7 @@ namespace dxvk {
 
     DisplayTonemappingShader::getShader();
     GET_SHADER_VARIANT(VK_SHADER_STAGE_COMPUTE_BIT, DisplayTonemappingShader, tonemapping_apply_tonemapping_local);
-    if (!usesAdaptiveCurve()) {
+    if (!resolveCurve(curve()).adaptive) {
       return;
     }
 
@@ -232,11 +201,11 @@ namespace dxvk {
     static_assert(IM_ARRAYSIZE(kCurveNames) == uint32_t(Curve::Adaptive) + 1);
     static_assert(IM_ARRAYSIZE(kExposureNames) == uint32_t(ExposureMode::None) + 1);
 
-    const Curve gameDefault = gameCurve();
-    std::string gameCurveDetail = gameDefault == Curve::Aces
-      ? str::format("ACES, ", gameAcesFit() == AcesFit::Narkowicz ? "Narkowicz" : "Hill", " fit")
-      : std::string(kCurveNames[uint32_t(gameDefault)]);
-    if (gameAddsAdaptiveCurve() && gameDefault != Curve::Adaptive) {
+    const auto game = resolveCurve(Curve::GameDefault);
+    std::string gameCurveDetail = game.curve == Curve::Aces
+      ? str::format("ACES, ", game.useNarkowiczFit ? "Narkowicz" : "Hill", " fit")
+      : std::string(kCurveNames[uint32_t(game.curve)]);
+    if (game.adaptive && game.curve != Curve::Adaptive) {
       gameCurveDetail += ", adaptive histogram";
     }
     const std::string gameCurveName = str::format("Game default (", gameCurveDetail, ")");
@@ -244,10 +213,11 @@ namespace dxvk {
     std::copy(std::begin(kCurveNames), std::end(kCurveNames), curveNames);
     curveNames[0] = gameCurveName.c_str();
     RemixGui::Combo("Tone mapper", &curveObject(), curveNames, IM_ARRAYSIZE(curveNames));
-    if (selectedCurve() == Curve::Aces) {
+    const auto settings = resolveCurve(curve());
+    if (curve() == Curve::Aces) {
       RemixGui::Combo("ACES Fit", &acesFitObject(), "Hill (newer fit)\0Narkowicz (legacy fit)\0");
     }
-    if (resolvedCurve() == Curve::Alt) {
+    if (settings.curve == Curve::Alt) {
       RemixGui::Checkbox("Toe", &AltTonemap::enableToeObject());
       if (AltTonemap::enableToe()) {
         RemixGui::SliderFloat("Toe Strength", &AltTonemap::toeStrengthObject(), 0.5f, 3.f);
@@ -255,41 +225,19 @@ namespace dxvk {
     }
     RemixGui::Separator();
 
-    const std::string gameExposureName = str::format("Game default (", kExposureNames[uint32_t(gameExposureMode())], ")");
+    const std::string gameExposureName = str::format("Game default (", kExposureNames[uint32_t(resolvedExposureMode(ExposureMode::GameDefault))], ")");
     const char* exposureNames[IM_ARRAYSIZE(kExposureNames)];
     std::copy(std::begin(kExposureNames), std::end(kExposureNames), exposureNames);
     exposureNames[0] = gameExposureName.c_str();
     RemixGui::Combo("Exposure type", &exposureModeObject(), exposureNames, IM_ARRAYSIZE(exposureNames));
     if (resolvedExposureMode() == ExposureMode::Local) {
       m_device->getCommon()->metaLocalToneMapping().showImguiSettings();
-      if (usesAdaptiveCurve()) {
-        showGlobalExposureSettings(false);
-      }
+    } else if (useAltExposureBias()) {
+      RemixGui::DragFloat("Manual Exposure (EV)", &AltTonemap::exposureBiasObject(), 0.01f, -4.f, 4.f);
     } else {
-      showGlobalExposureSettings();
+      RemixGui::DragFloat("Manual Exposure (EV)", &exposureBiasObject(), 0.01f, -12.f, 12.f);
     }
-    RemixGui::Separator();
-
-    RemixGui::Checkbox("Color Grading", &colorGradingEnabledObject());
-    if (colorGradingEnabled()) {
-      ImGui::Indent();
-      RemixGui::SliderFloat("Grading Strength", &colorGradingStrengthObject(), 0.f, 1.f);
-      RemixGui::DragFloat("Contrast", &contrastObject(), 0.01f, 0.f, 2.f);
-      RemixGui::DragFloat("Saturation", &saturationObject(), 0.01f, 0.f, 2.f);
-      RemixGui::DragFloat3("Color Balance", &colorBalanceObject(), 0.01f, 0.f, 2.f);
-      ImGui::Unindent();
-    }
-  }
-
-  void DxvkToneMapping::showGlobalExposureSettings(bool exposureControls) {
-    if (exposureControls) {
-      if (exposureMode() == ExposureMode::GameDefault && legacyAltActive()) {
-        RemixGui::DragFloat("Manual Exposure (EV)", &AltTonemap::exposureBiasObject(), 0.01f, -4.f, 4.f);
-      } else {
-        RemixGui::DragFloat("Manual Exposure (EV)", &exposureBiasObject(), 0.01f, -12.f, 12.f);
-      }
-    }
-    if (usesAdaptiveCurve()) {
+    if (settings.adaptive) {
       RemixGui::Checkbox("Adaptive Tone Curve Debug", &tuningModeObject());
       if (tuningMode()) {
         ImGui::Indent();
@@ -304,6 +252,17 @@ namespace dxvk {
         ImGui::Unindent();
       }
     }
+    RemixGui::Separator();
+
+    RemixGui::Checkbox("Color Grading", &colorGradingEnabledObject());
+    if (colorGradingEnabled()) {
+      ImGui::Indent();
+      RemixGui::SliderFloat("Grading Strength", &colorGradingStrengthObject(), 0.f, 1.f);
+      RemixGui::DragFloat("Contrast", &contrastObject(), 0.01f, 0.f, 2.f);
+      RemixGui::DragFloat("Saturation", &saturationObject(), 0.01f, 0.f, 2.f);
+      RemixGui::DragFloat3("Color Balance", &colorBalanceObject(), 0.01f, 0.f, 2.f);
+      ImGui::Unindent();
+    }
   }
 
   void DxvkToneMapping::dispatchDisplayMapping(Rc<RtxContext> ctx, Rc<DxvkImageView> exposureView,
@@ -313,18 +272,18 @@ namespace dxvk {
     const auto& hdrOutput = m_device->getCommon()->metaHdrOutput();
     const float peak = hdrOutput.relativePeak();
     const ExposureMode exposure = resolvedExposureMode();
-    const Curve curve = resolvedCurve();
-    const bool adaptive = usesAdaptiveCurve();
+    const auto [displayCurve, useNarkowiczFit, adaptive] = resolveCurve(curve());
     const bool localExposure = exposure == ExposureMode::Local;
     const bool meterExposure = autoExposureEnabled && (exposure != ExposureMode::None || exposureMode() == ExposureMode::GameDefault);
     const float exposureFactor = localExposure ? DxvkLocalToneMapping::exposureFactor() : globalExposureFactor();
-    m_resetState |= resetHistory || peak != m_outputPeak || exposure != m_previousExposureMode || curve != m_previousCurve || adaptive != m_previouslyAdaptive;
-    if (exposure != m_previousExposureMode || curve != m_previousCurve) {
-      Logger::info(str::format("Display pipeline: exposure=", uint32_t(exposure), "; curve=", uint32_t(curve), "; adaptive=", adaptive));
+    const bool modeChanged = exposure != m_previousExposureMode || displayCurve != m_previousCurve;
+    m_resetState |= resetHistory || modeChanged || peak != m_outputPeak || adaptive != m_previouslyAdaptive;
+    if (modeChanged) {
+      Logger::info(str::format("Display pipeline: exposure=", uint32_t(exposure), "; curve=", uint32_t(displayCurve), "; adaptive=", adaptive));
     }
     m_outputPeak = peak;
     m_previousExposureMode = exposure;
-    m_previousCurve = curve;
+    m_previousCurve = displayCurve;
     m_previouslyAdaptive = adaptive;
     if (m_toneHistogram.image == nullptr) {
       createResources(ctx);
@@ -336,8 +295,8 @@ namespace dxvk {
       m_resetState = false;
     }
     DisplayToneMappingArgs args{};
-    args.curve = uint32_t(curve);
-    args.acesNarkowiczFit = resolvedAcesFit() == AcesFit::Narkowicz;
+    args.curve = uint32_t(displayCurve);
+    args.acesNarkowiczFit = useNarkowiczFit;
     args.localExposure = localExposure;
     args.enableAutoExposure = meterExposure;
     args.exposureFactor = exposureFactor;
@@ -360,8 +319,8 @@ namespace dxvk {
     ctx->pushConstants(0, sizeof(args), &args);
     ctx->bindResourceView(DISPLAY_TONEMAPPING_COLOR_INPUT_OUTPUT, rtOutput.m_finalOutput.view(Resources::AccessType::ReadWrite), nullptr);
     ctx->bindResourceView(DISPLAY_TONEMAPPING_EXPOSURE_INPUT, exposureView, nullptr);
-    ctx->bindResourceView(2, m_toneCurve.view, nullptr);
-    ctx->bindResourceSampler(2, ctx->getResourceManager().getSampler(VK_FILTER_LINEAR, VK_SAMPLER_MIPMAP_MODE_NEAREST, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE));
+    ctx->bindResourceView(DISPLAY_TONEMAPPING_TONE_CURVE_INPUT, m_toneCurve.view, nullptr);
+    ctx->bindResourceSampler(DISPLAY_TONEMAPPING_TONE_CURVE_INPUT, ctx->getResourceManager().getSampler(VK_FILTER_LINEAR, VK_SAMPLER_MIPMAP_MODE_NEAREST, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE));
     ctx->bindShader(VK_SHADER_STAGE_COMPUTE_BIT, args.localExposure ? GET_SHADER_VARIANT(VK_SHADER_STAGE_COMPUTE_BIT, DisplayTonemappingShader, tonemapping_apply_tonemapping_local) : DisplayTonemappingShader::getShader());
     const auto groups = util::computeBlockCount(rtOutput.m_finalOutputExtent, VkExtent3D {16, 16, 1});
     ctx->dispatch(groups.width, groups.height, groups.depth);

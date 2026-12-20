@@ -56,7 +56,6 @@ namespace dxvk {
     void prewarmShaders(DxvkPipelineManager& pipelineManager) const;
 
     void showImguiSettings();
-    void showGlobalExposureSettings(bool exposureControls = true);
     void dispatchDisplayMapping(Rc<RtxContext> ctx, Rc<DxvkImageView> exposureView,
       const Resources::RaytracingOutput& rtOutput, bool autoExposureEnabled, bool resetHistory);
 
@@ -70,22 +69,9 @@ namespace dxvk {
     };
     enum class AcesFit : uint32_t { Hill = 0, Narkowicz = 1 };
 
-    // The exposure mode, curve and ACES fit in effect: the user's choice, or the game's when that is Game default.
-    static ExposureMode resolvedExposureMode();
-    static Curve resolvedCurve();
-    static AcesFit resolvedAcesFit();
-    // The exposure mode, curve and ACES fit that the game's configuration selects, whatever the user picked.
-    static ExposureMode gameExposureMode();
-    static Curve gameCurve();
-    static AcesFit gameAcesFit();
-    // Returns whether the game's configuration adds the adaptive histogram response before its curve.
-    static bool gameAddsAdaptiveCurve();
-    static bool usesAdaptiveCurve();
-    static float globalExposureFactor();
-    // Returns whether the game's configuration selects the Alt tone mapper (rtx.tonemappingMode = 2).
-    static bool legacyAltActive();
+    static ExposureMode resolvedExposureMode(ExposureMode selected = exposureMode());
 
-    // The Alt tone mapper's own settings. Its exposure bias is the game default exposure while legacyAltActive().
+    // Alt has its own exposure bias when the game selects Alt and exposure is set to Game default.
     struct AltTonemap {
       RTX_OPTION("rtx.altTonemap", float, exposureBias, -2.0f,
         "Manual exposure in EV while the game selects the Alt tone mapper and the exposure type is Game default. "
@@ -108,7 +94,15 @@ namespace dxvk {
   private:
     void createResources(Rc<RtxContext> ctx);
 
-    static Curve selectedCurve();
+    struct CurveSettings {
+      Curve curve;
+      bool useNarkowiczFit;
+      bool adaptive;
+    };
+
+    static CurveSettings resolveCurve(Curve selected);
+    static bool useAltExposureBias();
+    static float globalExposureFactor();
     static float neuralRenderingExposureFactor();
 
     void dispatchHistogram(
