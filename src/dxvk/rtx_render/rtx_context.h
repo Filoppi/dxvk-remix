@@ -22,6 +22,8 @@
 #pragma once
 
 #include "../dxvk_context.h"
+#include "../dxvk_queue.h"
+#include "../dxvk_swapchain_blitter.h"
 #include "rtx_resources.h"
 #include "rtx_asset_exporter.h"
 #include "rtx_camera_manager.h"
@@ -102,6 +104,12 @@ namespace dxvk {
     void endFrame(std::uint64_t cachedReflexFrameId, Rc<DxvkImage> targetImage = nullptr, bool callInjectRtx = true);
 
     void onPresent(Rc<DxvkImage> targetImage = nullptr);
+
+    Rc<DxvkCommandList> prepareDLFG(
+      const Rc<DxvkImageView>& hudless,
+      const DxvkSwapchainBlitter::OutputSettings& outputSettings,
+      VkRect2D dstRect,
+      VkRect2D srcRect);
 
     /**
       * \brief Set D3D9 specific constant buffers
@@ -230,7 +238,12 @@ namespace dxvk {
     void dispatchObjectPicking(Resources::RaytracingOutput& rtOutput, const VkExtent3D& srcExtent, const VkExtent3D& targetExtent);
     // Keeps the first-hit surface-index image alive while a request waits for it, and reads it back.
     void dispatchFirstHitSurfaceIndexReadback(Resources::RaytracingOutput& rtOutput, const VkExtent3D& srcExtent);
-    void dispatchDLFG();
+    void dispatchDLFG(const Rc<DxvkImage>& sceneImage);
+
+    DxvkFrameInterpolationInfo m_dlfgFrameInfo = {};
+    Resources::Resource m_dlfgScene;
+    Rc<DxvkContext> m_dlfgHudlessContext;
+    Rc<DxvkSwapchainBlitter> m_dlfgHudlessBlitter;
     void updateMetrics(const float gpuIdleTimeMilliseconds, const bool raytracedThisFrame);
     void rasterizeToSkyMatte(const DrawParameters& params, const DrawCallState& drawCallState);
     void initSkyProbe();

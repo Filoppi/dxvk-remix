@@ -22,6 +22,26 @@ namespace dxvk {
     
   public:
 
+    // NV-DXVK start: HUD-less presentation
+    struct OutputSettings {
+      Rc<DxvkImageView> gammaView;
+      uint32_t outputMode;
+      float paperWhiteNits;
+    };
+
+    OutputSettings outputSettings() const {
+      assert(!m_gammaDirty);
+      return { m_gammaView, m_outputMode, m_paperWhiteNits };
+    }
+
+    void setOutputSettings(const OutputSettings& settings) {
+      m_gammaView = settings.gammaView;
+      m_outputMode = settings.outputMode;
+      m_paperWhiteNits = settings.paperWhiteNits;
+      m_gammaDirty = false;
+    }
+    // NV-DXVK end
+
     DxvkSwapchainBlitter(const Rc<DxvkDevice>& device);
     ~DxvkSwapchainBlitter();
 

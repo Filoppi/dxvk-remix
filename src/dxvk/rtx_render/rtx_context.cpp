@@ -882,8 +882,6 @@ namespace dxvk {
         // Debug view
         dispatchDebugView(srcImage, rtOutput, captureScreenImage);
 
-        dispatchDLFG();
-
         // Blit to the game target
         {
           ScopedGpuProfileZone(this, "Blit to Game");
@@ -893,6 +891,8 @@ namespace dxvk {
           assert(srcImage->info().extent == targetImage->info().extent);
           blitImageHelper(this, srcImage, targetImage, VkFilter::VK_FILTER_NEAREST);
         }
+
+        dispatchDLFG(targetImage);
 
         // Log stats when an image is taken
         if (captureScreenImage) {
@@ -2613,10 +2613,47 @@ namespace dxvk {
       color);
   }
 
-  void RtxContext::dispatchDLFG() {
+  void RtxContext::dispatchDLFG(const Rc<DxvkImage>& sceneImage) {
+    m_dlfgFrameInfo.reset();
     if (!isDLFGEnabled()) {
+      m_dlfgScene.reset();
       return;
     }
+
+    // Preserve the game-target format and sample count before subsequent raster draws.
+    const auto& sourceInfo = sceneImage->info();
+    if (!m_dlfgScene.isValid() || m_dlfgScene.image->info().extent != sourceInfo.extent ||
+        m_dlfgScene.image->info().format != sourceInfo.format ||
+        m_dlfgScene.image->info().sampleCount != sourceInfo.sampleCount) {
+      DxvkImageCreateInfo info = {};
+      info.type = VK_IMAGE_TYPE_2D;
+      info.format = sourceInfo.format;
+      info.sampleCount = sourceInfo.sampleCount;
+      info.extent = sourceInfo.extent;
+      info.numLayers = 1;
+      info.mipLevels = 1;
+      info.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+      info.stages = VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+      info.access = VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_SHADER_READ_BIT;
+      info.tiling = VK_IMAGE_TILING_OPTIMAL;
+      info.layout = VK_IMAGE_LAYOUT_GENERAL;
+      info.shared = VK_TRUE;
+      m_dlfgScene.image = m_device->createImage(info, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+        DxvkMemoryStats::RTXRenderTarget, "DLFG pre-UI scene");
+
+      DxvkImageViewCreateInfo viewInfo = {};
+      viewInfo.type = VK_IMAGE_VIEW_TYPE_2D;
+      viewInfo.format = info.format;
+      viewInfo.usage = VK_IMAGE_USAGE_SAMPLED_BIT;
+      viewInfo.aspect = VK_IMAGE_ASPECT_COLOR_BIT;
+      viewInfo.numLevels = 1;
+      viewInfo.numLayers = 1;
+      m_dlfgScene.view = m_device->createImageView(m_dlfgScene.image, viewInfo);
+    }
+
+    ScopedGpuProfileZone(this, "DLFG pre-UI snapshot");
+    copyImage(m_dlfgScene.image, { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, { 0, 0, 0 },
+      sceneImage, { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, { 0, 0, 0 }, sourceInfo.extent);
 
     // force vsync off if DLFG is enabled, as we don't properly support FG + vsync
     if (RtxOptions::enableVsyncState != EnableVsync::Off) {
@@ -2641,10 +2678,42 @@ namespace dxvk {
       motionVector.image->info().layout,
       depth.view,
       depth.image->info().layout,
-      false,
+      nullptr,
+      m_resetHistory,
       m_common->metaDLFG().getInterpolatedFrameCount(),
     };
-    m_device->setupFrameInterpolation(dlfgInfo);
+    m_dlfgFrameInfo = std::move(dlfgInfo);
+  }
+
+  Rc<DxvkCommandList> RtxContext::prepareDLFG(
+    const Rc<DxvkImageView>& hudless,
+    const DxvkSwapchainBlitter::OutputSettings& outputSettings,
+    VkRect2D dstRect,
+    VkRect2D srcRect) {
+    DxvkFrameInterpolationInfo info = std::move(m_dlfgFrameInfo);
+    m_dlfgFrameInfo.reset();
+    if (!isDLFGEnabled() || hudless == nullptr || !info.valid() || !m_dlfgScene.isValid() ||
+        info.frameId != m_device->getCurrentFrameId()) {
+      return nullptr;
+    }
+
+    if (m_dlfgHudlessContext == nullptr) {
+      m_dlfgHudlessContext = new DxvkContext(m_device);
+      m_dlfgHudlessBlitter = new DxvkSwapchainBlitter(m_device);
+    }
+
+    // A separate context leaves the game's pipeline state intact.
+    m_dlfgHudlessContext->beginRecording(m_device->createCommandList());
+    {
+      ScopedGpuProfileZone(m_dlfgHudlessContext, "DLFG HUD-less output conversion");
+      m_dlfgHudlessBlitter->setOutputSettings(outputSettings);
+      m_dlfgHudlessBlitter->presentImage(m_dlfgHudlessContext.ptr(), hudless, dstRect,
+        m_dlfgScene.view, srcRect);
+    }
+    Rc<DxvkCommandList> commandList = m_dlfgHudlessContext->endRecording();
+    info.hudless = hudless;
+    m_device->setupFrameInterpolation(std::move(info));
+    return commandList;
   }
 
   void RtxContext::flushCommandList() {

@@ -1391,12 +1391,29 @@ namespace dxvk {
       cFrameId     = FrameId,
       cSync        = Sync,
       cHud         = m_hud,
+      // NV-DXVK start: HUD-less presentation
+      cHudless = m_dlfgPresenter != nullptr ? m_dlfgPresenter->getHudlessImageView(imageIndex) : nullptr,
+      cOutputSettings = m_blitter->outputSettings(),
+      cSrcRect = VkRect2D { { int32_t(m_srcRect.left), int32_t(m_srcRect.top) },
+        { uint32_t(m_srcRect.right - m_srcRect.left), uint32_t(m_srcRect.bottom - m_srcRect.top) } },
+      cDstRect = VkRect2D { { int32_t(m_dstRect.left), int32_t(m_dstRect.top) },
+        { uint32_t(m_dstRect.right - m_dstRect.left), uint32_t(m_dstRect.bottom - m_dstRect.top) } },
+      // NV-DXVK end
       cCommandList = m_context->endRecording()
     ] (DxvkContext* ctx) {
       ScopedGpuProfileZone(ctx, "Queue Present");
 
+      // NV-DXVK start: HUD-less presentation
+      Rc<DxvkCommandList> hudlessCommands = static_cast<RtxContext*>(ctx)->prepareDLFG(
+        cHudless, cOutputSettings, cDstRect, cSrcRect);
       m_device->submitCommandList(cCommandList,
-        cSync.acquire, cSync.present);
+        cSync.acquire, hudlessCommands != nullptr ? VK_NULL_HANDLE : cSync.present);
+      if (hudlessCommands != nullptr) {
+        // The gamma upload and final frame precede the clean-frame conversion on the graphics queue.
+        // Wake FG only once both color images are ready.
+        m_device->submitCommandList(hudlessCommands, VK_NULL_HANDLE, cSync.present);
+      }
+      // NV-DXVK end
       
       // NV-DXVK start: DLFG integration
       if (cHud != nullptr && !cFrameId) {
@@ -1454,6 +1471,14 @@ namespace dxvk {
 
 
   void D3D9SwapChainEx::RecreateSwapChain(BOOL Vsync) {
+    // NV-DXVK start: Drain captured HUD-less and color views before HDR recreation
+    m_parent->SynchronizeCsThread();
+    // A present status can be reused while older present jobs are still queued.
+    // Drain the submission queue and its presenter before replacing their views.
+    m_device->lockSubmission();
+    m_device->unlockSubmission();
+    // NV-DXVK end
+
     // Ensure that we can safely destroy the swap chain
     VkResult status = m_device->waitForSubmission(&m_presentStatus);
 
