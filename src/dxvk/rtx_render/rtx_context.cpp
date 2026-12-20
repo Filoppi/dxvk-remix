@@ -28,6 +28,7 @@
 #include "rtx_shader_manager.h"
 #include "dxvk_adapter.h"
 #include "rtx_context.h"
+#include "rtx_subtractive_blend.h"
 #include "rtx_asset_exporter.h"
 #include "rtx_options.h"
 #include "rtx_bindless_resource_manager.h"
@@ -150,6 +151,28 @@ namespace dxvk {
     };
 
     ctx->blitImage(dstImage, swizzle, srcImage, swizzle, blitInfo, filter);
+  }
+
+  void RtxContext::drawSubtractive(uint32_t vertexCount, uint32_t instanceCount, uint32_t firstVertex, uint32_t firstInstance) {
+    if (!m_subtractiveBlend) {
+      m_subtractiveBlend = std::make_unique<RtxSubtractiveBlend>();
+    }
+    const bool emulate = m_subtractiveBlend->begin(*this);
+    draw(vertexCount, instanceCount, firstVertex, firstInstance);
+    if (emulate) {
+      m_subtractiveBlend->end(*this);
+    }
+  }
+
+  void RtxContext::drawIndexedSubtractive(uint32_t indexCount, uint32_t instanceCount, uint32_t firstIndex, int32_t vertexOffset, uint32_t firstInstance) {
+    if (!m_subtractiveBlend) {
+      m_subtractiveBlend = std::make_unique<RtxSubtractiveBlend>();
+    }
+    const bool emulate = m_subtractiveBlend->begin(*this);
+    drawIndexed(indexCount, instanceCount, firstIndex, vertexOffset, firstInstance);
+    if (emulate) {
+      m_subtractiveBlend->end(*this);
+    }
   }
 
   RtxContext::RtxContext(const Rc<DxvkDevice>& device)

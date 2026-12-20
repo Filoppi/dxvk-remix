@@ -41,6 +41,7 @@ using remixapi_LightHandle = remixapi_LightHandle_T*;
 
 namespace dxvk {
   class DxvkContext;
+  class RtxSubtractiveBlend;
   class AssetExporter;
   class SceneManager;
   class TerrainBaker;
@@ -71,6 +72,9 @@ namespace dxvk {
     
     RtxContext(const Rc<DxvkDevice>& device);
     ~RtxContext();
+
+    void drawSubtractive(uint32_t vertexCount, uint32_t instanceCount, uint32_t firstVertex, uint32_t firstInstance);
+    void drawIndexedSubtractive(uint32_t indexCount, uint32_t instanceCount, uint32_t firstIndex, int32_t vertexOffset, uint32_t firstInstance);
 
     float getGpuIdleTimeSinceLastCall();
 
@@ -176,6 +180,9 @@ namespace dxvk {
     virtual void updateRaytracingShaderResources() override;
 
   private:
+    friend class RtxSubtractiveBlend;
+    std::unique_ptr<RtxSubtractiveBlend> m_subtractiveBlend;
+
     // This enum is for internal use only.
     // There is a mode called UpscalerType in RtxOptions, but it doesn't contain DLSS-RR because RR is considered as a special mode of DLSS.
     enum class InternalUpscaler {
