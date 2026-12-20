@@ -23,6 +23,7 @@
 // See documentation/licenses/Luma-LICENSE.md.
 #include <array>
 #include <set>
+#include <utility>
 #include <vector>
 
 #include "rtx_subtractive_blend_shader.h"
@@ -30,32 +31,6 @@
 
 namespace dxvk {
   namespace {
-    using Instruction = std::vector<uint32_t>;
-
-    Instruction words(const SpirvInstruction& instruction) {
-      Instruction result(instruction.length());
-      for (uint32_t i = 0; i < result.size(); ++i) {
-        result[i] = instruction.arg(i);
-      }
-      return result;
-    }
-
-    void append(SpirvCodeBuffer& buffer, const Instruction& instruction) {
-      for (uint32_t word : instruction) {
-        buffer.putWord(word);
-      }
-    }
-
-    bool startsDeclarations(spv::Op op) {
-      return op >= spv::OpTypeVoid && op <= spv::OpTypeForwardPointer;
-    }
-
-    bool isAnnotation(const Instruction& instruction) {
-      const auto op = spv::Op(instruction[0] & spv::OpCodeMask);
-      return op == spv::OpDecorate || op == spv::OpMemberDecorate || op == spv::OpDecorationGroup ||
-        op == spv::OpGroupDecorate || op == spv::OpGroupMemberDecorate;
-    }
-
     // The logical sections of a SPIR-V module, in the order the specification requires them.
     enum Section : uint32_t {
       SectionCapabilities = 0,
@@ -64,44 +39,46 @@ namespace dxvk {
       SectionMemoryModel,
       SectionEntryPoints,
       SectionExecutionModes,
-      SectionDebugAndAnnotations,
+      SectionDebug,
+      SectionAnnotations,
       SectionDeclarations,
       SectionFunctions,
       SectionCount
     };
-    using Sections = std::array<std::vector<Instruction>, SectionCount>;
+
+    // Instructions are views into the two modules, which stay alive until the merge is complete.
+    using Sections = std::array<std::vector<SpirvInstruction>, SectionCount>;
+
+    Section headerSection(spv::Op op) {
+      switch (op) {
+      case spv::OpCapability: return SectionCapabilities;
+      case spv::OpExtension: return SectionExtensions;
+      case spv::OpExtInstImport: return SectionExtInstImports;
+      case spv::OpMemoryModel: return SectionMemoryModel;
+      case spv::OpEntryPoint: return SectionEntryPoints;
+      case spv::OpExecutionMode: return SectionExecutionModes;
+      case spv::OpDecorate:
+      case spv::OpMemberDecorate:
+      case spv::OpDecorationGroup:
+      case spv::OpGroupDecorate:
+      case spv::OpGroupMemberDecorate:
+        return SectionAnnotations;
+      default:
+        return SectionDebug;
+      }
+    }
 
     Sections splitSections(SpirvCodeBuffer& buffer) {
       Sections sections;
-      bool declarations = false;
-      bool functions = false;
+      Section section = SectionCapabilities;
       for (auto instruction : buffer) {
         const auto op = instruction.opCode();
         if (op == spv::OpFunction) {
-          functions = true;
-        }
-        if (startsDeclarations(op)) {
-          declarations = true;
-        }
-        Section section = SectionDebugAndAnnotations;
-        if (functions) {
           section = SectionFunctions;
-        } else if (declarations) {
-          section = SectionDeclarations;
-        } else if (op == spv::OpCapability) {
-          section = SectionCapabilities;
-        } else if (op == spv::OpExtension) {
-          section = SectionExtensions;
-        } else if (op == spv::OpExtInstImport) {
-          section = SectionExtInstImports;
-        } else if (op == spv::OpMemoryModel) {
-          section = SectionMemoryModel;
-        } else if (op == spv::OpEntryPoint) {
-          section = SectionEntryPoints;
-        } else if (op == spv::OpExecutionMode) {
-          section = SectionExecutionModes;
+        } else if (section < SectionDeclarations) {
+          section = op >= spv::OpTypeVoid && op <= spv::OpTypeForwardPointer ? SectionDeclarations : headerSection(op);
         }
-        sections[section].push_back(words(instruction));
+        sections[section].push_back(instruction);
       }
       return sections;
     }
@@ -123,8 +100,7 @@ namespace dxvk {
     uint32_t entryPoint = 0;
     uint32_t colorOutput = 0;
     uint32_t fragCoord = 0;
-    std::set<uint32_t> colorVariables;
-    std::set<uint32_t> outputVariables;
+    std::set<uint32_t> locationZero;
     for (auto instruction : source) {
       if (instruction.opCode() == spv::OpEntryPoint) {
         if (entryPoint || instruction.arg(1) != spv::ExecutionModelFragment) {
@@ -133,15 +109,14 @@ namespace dxvk {
         entryPoint = instruction.arg(2);
       }
       if (instruction.opCode() == spv::OpVariable && instruction.arg(3) == spv::StorageClassOutput) {
-        outputVariables.insert(instruction.arg(2));
+        if (colorOutput) {
+          return {};
+        }
+        colorOutput = instruction.arg(2);
       }
       if (instruction.opCode() == spv::OpDecorate) {
-        if (instruction.arg(2) == spv::DecorationLocation) {
-          if (instruction.arg(3) == 0) {
-            colorVariables.insert(instruction.arg(1));
-          } else if (outputVariables.count(instruction.arg(1))) {
-            return {};
-          }
+        if (instruction.arg(2) == spv::DecorationLocation && instruction.arg(3) == 0) {
+          locationZero.insert(instruction.arg(1));
         }
         if (instruction.arg(2) == spv::DecorationBuiltIn) {
           if (instruction.arg(3) == spv::BuiltInFragCoord) {
@@ -158,13 +133,7 @@ namespace dxvk {
         return {};
       }
     }
-    for (uint32_t variable : outputVariables) {
-      if (!colorVariables.count(variable) || colorOutput) {
-        return {};
-      }
-      colorOutput = variable;
-    }
-    if (!entryPoint || !colorOutput) {
+    if (!entryPoint || !colorOutput || !locationZero.count(colorOutput)) {
       return {};
     }
 
@@ -320,50 +289,53 @@ namespace dxvk {
     module.opReturn();
     module.functionEnd();
 
-    // Merge the source module and the additions section by section. Declarations come from the additions alone,
-    // because the module already holds the source's. Debug records precede annotations within their shared section.
+    // The wrapper already contains the source declarations. Debug records from both modules precede annotations.
     SpirvCodeBuffer addition = module.compile();
-    Sections originalSections = splitSections(source);
-    Sections addedSections = splitSections(addition);
+    const auto originalSections = splitSections(source);
+    const auto addedSections = splitSections(addition);
     SpirvCodeBuffer resultCode;
     resultCode.putHeader(source.data()[1], addition.data()[3]);
-    for (uint32_t section = 0; section < SectionCount; ++section) {
-      if (section == SectionDeclarations) {
-        for (const auto& instruction : addedSections[section]) {
-          append(resultCode, instruction);
-        }
-        continue;
-      }
-      if (section == SectionDebugAndAnnotations) {
-        for (bool annotations : { false, true }) {
-          for (const auto* sections : { &originalSections, &addedSections }) {
-            for (const auto& instruction : (*sections)[section]) {
-              if (isAnnotation(instruction) == annotations) {
-                append(resultCode, instruction);
-              }
+
+    // Only the module headers need rewriting and deduplication.
+    for (uint32_t section = 0; section < SectionDebug; ++section) {
+      std::set<std::vector<uint32_t>> emitted;
+      for (const auto* sections : { &originalSections, &addedSections }) {
+        for (const auto& instruction : (*sections)[section]) {
+          std::vector<uint32_t> words(instruction.length());
+          for (uint32_t i = 0; i < words.size(); ++i) {
+            words[i] = instruction.arg(i);
+          }
+          // The entry point and its execution modes move to the wrapper, which also declares the new interfaces.
+          if (section == SectionEntryPoints) {
+            words[2] = wrapperEntry;
+            words.insert(words.end(), newInterfaces.begin(), newInterfaces.end());
+            words[0] = uint32_t(words.size() << spv::WordCountShift) | spv::OpEntryPoint;
+          } else if (section == SectionExecutionModes && words[1] == entryPoint) {
+            words[1] = wrapperEntry;
+          }
+          const auto [entry, inserted] = emitted.insert(std::move(words));
+          if (inserted) {
+            for (uint32_t word : *entry) {
+              resultCode.putWord(word);
             }
           }
         }
-        continue;
       }
-      std::set<Instruction> emitted;
-      for (const auto* sections : { &originalSections, &addedSections }) {
-        for (auto instruction : (*sections)[section]) {
-          // The entry point and its execution modes move to the wrapper, which also declares the new interfaces.
-          if (section == SectionEntryPoints) {
-            instruction[2] = wrapperEntry;
-            instruction.insert(instruction.end(), newInterfaces.begin(), newInterfaces.end());
-            instruction[0] = uint32_t(instruction.size() << spv::WordCountShift) | spv::OpEntryPoint;
-          }
-          if (section == SectionExecutionModes && instruction[1] == entryPoint) {
-            instruction[1] = wrapperEntry;
-          }
-          if (section < SectionDebugAndAnnotations && !emitted.insert(instruction).second) {
-            continue;
-          }
-          append(resultCode, instruction);
+    }
+
+    const auto appendSection = [&](const std::vector<SpirvInstruction>& instructions) {
+      for (const auto& instruction : instructions) {
+        for (uint32_t i = 0; i < instruction.length(); ++i) {
+          resultCode.putWord(instruction.arg(i));
         }
       }
+    };
+
+    for (uint32_t section = SectionDebug; section < SectionCount; ++section) {
+      if (section != SectionDeclarations) {
+        appendSection(originalSections[section]);
+      }
+      appendSection(addedSections[section]);
     }
     return resultCode;
   }
