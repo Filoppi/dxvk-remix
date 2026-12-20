@@ -47,7 +47,7 @@ type is Local (`DxvkLocalToneMapping::dispatchAnalysis`, which builds the exposu
    `log2(T / P) / log2(G / P)`, and `f(x) = sign(x) * P * (|x| / P)^power`.
 6. In HDR, clip the None curve to the display peak in BT.2020.
 
-In HDR the curves' peak is peak white / paper white (`DxvkHdrOutput::relativePeak`), otherwise 1. The pass works in
+In HDR the curves' peak is peak white / paper white (`HdrRenderState::relativePeak`), otherwise 1. The pass works in
 float32 and writes FP16. The dither pass that follows encodes the working buffer, see [HDR-OUTPUT.md](HDR-OUTPUT.md).
 
 **Resolution.** `DxvkToneMapping::resolveCurve` selects the curve, ACES fit and adaptive histogram together.

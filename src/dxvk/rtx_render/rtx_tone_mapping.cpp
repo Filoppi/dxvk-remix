@@ -269,7 +269,7 @@ namespace dxvk {
     const Resources::RaytracingOutput& rtOutput, bool autoExposureEnabled, bool resetHistory) {
     ScopedGpuProfileZone(ctx, "Display Tone Curve and Grading");
     ctx->setPushConstantBank(DxvkPushConstantBank::RTX);
-    const auto& hdrOutput = m_device->getCommon()->metaHdrOutput();
+    const auto hdrOutput = m_device->getCommon()->metaHdrOutput().renderState();
     const float peak = hdrOutput.relativePeak();
     const ExposureMode exposure = resolvedExposureMode();
     const auto [displayCurve, useNarkowiczFit, adaptive] = resolveCurve(curve());
@@ -303,11 +303,11 @@ namespace dxvk {
     args.outputPeak = peak;
     args.adaptiveCurve = adaptive;
     args.debugMode = tuningMode() && adaptive;
-    args.hdrOutput = hdrOutput.active();
+    args.hdrOutput = hdrOutput.active;
     args.altToeStrength = AltTonemap::enableToe() ? AltTonemap::toeStrength() : 1.0f;
     args.toneCurveMinStops = toneCurveMinStops();
     args.toneCurveMaxStops = toneCurveMaxStops();
-    args.midGrayScale = hdrOutput.active() ? 1.0f : exp2f(RtxOptions::calcUserEVBias());
+    args.midGrayScale = hdrOutput.active ? 1.0f : exp2f(RtxOptions::calcUserEVBias());
     args.colorGradingEnabled = colorGradingEnabled();
     args.colorBalance = colorBalance();
     args.contrast = contrast();
@@ -421,7 +421,7 @@ namespace dxvk {
     pushArgs.toneCurveMinStops = toneCurveMinStops();
     pushArgs.toneCurveMaxStops = toneCurveMaxStops();
     pushArgs.needsReset = m_resetState;
-    pushArgs.outputPeak = m_device->getCommon()->metaHdrOutput().relativePeak();
+    pushArgs.outputPeak = m_outputPeak;
 
     ctx->bindResourceView(TONEMAPPING_TONE_CURVE_HISTOGRAM_INPUT_OUTPUT, m_toneHistogram.view, nullptr);
     ctx->bindResourceView(TONEMAPPING_TONE_CURVE_TONE_CURVE_INPUT_OUTPUT, m_toneCurve.view, nullptr);

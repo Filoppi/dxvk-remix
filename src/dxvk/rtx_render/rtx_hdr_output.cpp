@@ -20,6 +20,7 @@
 * DEALINGS IN THE SOFTWARE.
 */
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <string>
 
@@ -31,6 +32,24 @@
 namespace dxvk {
   namespace {
     std::atomic<uint64_t> s_displayGeneration { 1 };
+
+    // The ranges the peak and paper white settings are clamped to. The UI sliders span the same ranges.
+    constexpr float kMinPeakWhiteNits = 48.0f;
+    constexpr float kMaxPeakWhiteNits = 4000.0f;
+    constexpr float kMinPaperWhiteNits = 48.0f;
+    constexpr float kMaxPaperWhiteNits = 500.0f;
+
+    // DXGI metadata is validated when the display changes. Only a positive manual peak can override it.
+    HdrLuminance resolveHdrLuminance(float displayPeakWhiteNits) {
+      const float manualPeak = DxvkHdrOutput::peakWhiteNits();
+      const bool overridePeak = DxvkHdrOutput::overridePeakWhite() && std::isfinite(manualPeak) && manualPeak > 0.0f;
+      const float peak = overridePeak ? std::clamp(manualPeak, kMinPeakWhiteNits, kMaxPeakWhiteNits) : displayPeakWhiteNits;
+
+      const float nits = DxvkHdrOutput::paperWhiteNits();
+      const float requested = std::isfinite(nits) && nits > 0.0f ? nits : DxvkHdrOutput::paperWhite() * 80.0f;
+      const float paper = std::clamp(std::isfinite(requested) ? requested : 203.0f, kMinPaperWhiteNits, kMaxPaperWhiteNits);
+      return { std::min(paper, peak), peak };
+    }
   }
 
   struct DxvkHdrOutput::NativeDisplay {
@@ -127,58 +146,38 @@ namespace dxvk {
                                      && description.MaxLuminance >= 80.0f && description.MaxLuminance <= 10000.0f;
 
     std::lock_guard lock(m_mutex);
-    m_available = found && description.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020;
-    m_metadataValid = metadataValid;
-    m_displayPeakWhiteNits = metadataValid ? description.MaxLuminance : 1000.0f;
+    m_display.available = found && description.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020;
+    m_display.metadataValid = metadataValid;
+    m_display.peakWhiteNits = metadataValid ? description.MaxLuminance : 1000.0f;
   }
 
-  bool DxvkHdrOutput::available() const {
+  DxvkHdrOutput::DisplayInfo DxvkHdrOutput::displayInfo() const {
     std::lock_guard lock(m_mutex);
-    return m_available;
+    return m_display;
   }
 
-  bool DxvkHdrOutput::active() const {
+  HdrRenderState DxvkHdrOutput::renderState() const {
     std::lock_guard lock(m_mutex);
-    return m_active;
+    return m_render;
   }
 
   HdrLuminance DxvkHdrOutput::resolveLuminance() const {
-    const float requestedPaper = requestedPaperWhiteNits();
-    const float requestedPeak = peakWhiteNits();
-    const bool overridePeak = overridePeakWhite();
-    std::lock_guard lock(m_mutex);
-    return resolveHdrLuminance(m_displayPeakWhiteNits, requestedPaper, requestedPeak, overridePeak);
-  }
-
-  float DxvkHdrOutput::getDisplayPeakWhiteNits() const {
-    std::lock_guard lock(m_mutex);
-    return m_displayPeakWhiteNits;
-  }
-
-  float DxvkHdrOutput::getPeakWhiteNits() const {
-    return resolveLuminance().peakWhiteNits;
-  }
-
-  float DxvkHdrOutput::getPaperWhiteNits() const {
-    return resolveLuminance().paperWhiteNits;
-  }
-
-  float DxvkHdrOutput::relativePeak() const {
-    std::lock_guard lock(m_mutex);
-    return m_active ? m_renderPeakWhiteNits / m_renderPaperWhiteNits : 1.0f;
+    return resolveHdrLuminance(displayInfo().peakWhiteNits);
   }
 
   bool DxvkHdrOutput::needsUpdate(bool active, const HdrLuminance& luminance) const {
-    std::lock_guard lock(m_mutex);
-    return active != m_active || luminance.peakWhiteNits != m_renderPeakWhiteNits || luminance.paperWhiteNits != m_renderPaperWhiteNits;
+    const auto current = renderState();
+    return active != current.active || luminance.peakWhiteNits != current.luminance.peakWhiteNits || luminance.paperWhiteNits != current.luminance.paperWhiteNits;
   }
 
   void DxvkHdrOutput::setActive(bool active, const HdrLuminance& luminance) {
-    std::lock_guard lock(m_mutex);
-    m_renderPaperWhiteNits = luminance.paperWhiteNits;
-    m_renderPeakWhiteNits = luminance.peakWhiteNits;
-    m_active = active;
-    Logger::info(str::format("HDR output: ", active ? "active" : "inactive", "; peak white = ", m_renderPeakWhiteNits, " nits; paper white = ", m_renderPaperWhiteNits, " nits; DXGI peak = ", m_displayPeakWhiteNits, " nits"));
+    float displayPeak;
+    {
+      std::lock_guard lock(m_mutex);
+      m_render = { active, luminance };
+      displayPeak = m_display.peakWhiteNits;
+    }
+    Logger::info(str::format("HDR output: ", active ? "active" : "inactive", "; peak white = ", luminance.peakWhiteNits, " nits; paper white = ", luminance.paperWhiteNits, " nits; DXGI peak = ", displayPeak, " nits"));
   }
 
   VkColorSpaceKHR DxvkHdrOutput::requestedColorSpace() const {
@@ -186,49 +185,43 @@ namespace dxvk {
   }
 
   void DxvkHdrOutput::showImguiSettings() {
-    if (!available()) {
+    const auto display = displayInfo();
+    if (!display.available) {
       return;
     }
     RemixGui::Checkbox("HDR", &enabledObject());
     if (enabled()) {
       bool overridePeak = overridePeakWhite();
-      bool metadataValid;
-      {
-        std::lock_guard lock(m_mutex);
-        metadataValid = m_metadataValid;
-      }
-
       {
         RemixGui::RtxOptionUxWrapper overrideWrapper(&overridePeakWhiteObject());
         if (RemixGui::Checkbox("Override peak white", &overridePeak)) {
           RemixGui::CheckRtxOptionPopups(&overridePeakWhiteObject());
           overridePeakWhiteObject().setDeferred(overridePeak);
           if (overridePeak && (!std::isfinite(peakWhiteNits()) || peakWhiteNits() <= 0.0f)) {
-            peakWhiteNitsObject().setDeferred(std::clamp(getDisplayPeakWhiteNits(), kMinPeakWhiteNits, kMaxPeakWhiteNits));
+            peakWhiteNitsObject().setDeferred(std::clamp(display.peakWhiteNits, kMinPeakWhiteNits, kMaxPeakWhiteNits));
           }
         }
       }
 
       // Without the override, the disabled slider shows the automatic peak: the DXGI peak, or 1000 nits without one.
+      HdrLuminance luminance = resolveHdrLuminance(display.peakWhiteNits);
       const char* peakFormat = overridePeak
         ? "%.0f nits"
-        : (metadataValid ? "%.0f nits (DXGI detected)" : "%.0f nits (DXGI unavailable)");
+        : (display.metadataValid ? "%.0f nits (DXGI detected)" : "%.0f nits (DXGI unavailable)");
       ImGui::BeginDisabled(!overridePeak);
       {
         RemixGui::RtxOptionUxWrapper wrapper(&peakWhiteNitsObject());
-        float nits = getPeakWhiteNits();
-        if (RemixGui::SliderFloat("Peak white", &nits, kMinPeakWhiteNits, kMaxPeakWhiteNits, peakFormat, ImGuiSliderFlags_AlwaysClamp)) {
+        if (RemixGui::SliderFloat("Peak white", &luminance.peakWhiteNits, kMinPeakWhiteNits, kMaxPeakWhiteNits, peakFormat, ImGuiSliderFlags_AlwaysClamp)) {
           RemixGui::CheckRtxOptionPopups(&peakWhiteNitsObject());
-          peakWhiteNitsObject().setDeferred(nits);
+          peakWhiteNitsObject().setDeferred(luminance.peakWhiteNits);
         }
       }
       ImGui::EndDisabled();
       {
         RemixGui::RtxOptionUxWrapper wrapper(&paperWhiteNitsObject());
-        float nits = getPaperWhiteNits();
-        if (RemixGui::SliderFloat("Paper white", &nits, kMinPaperWhiteNits, kMaxPaperWhiteNits, "%.0f nits", ImGuiSliderFlags_AlwaysClamp)) {
+        if (RemixGui::SliderFloat("Paper white", &luminance.paperWhiteNits, kMinPaperWhiteNits, kMaxPaperWhiteNits, "%.0f nits", ImGuiSliderFlags_AlwaysClamp)) {
           RemixGui::CheckRtxOptionPopups(&paperWhiteNitsObject());
-          paperWhiteNitsObject().setDeferred(nits);
+          paperWhiteNitsObject().setDeferred(luminance.paperWhiteNits);
         }
       }
     }

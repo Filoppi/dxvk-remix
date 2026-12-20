@@ -548,7 +548,8 @@ namespace dxvk {
     // NV-DXVK end
     // NV-DXVK start: HDR output
     m_device->getCommon()->metaHdrOutput().updateDisplay(m_window);
-    m_dirty    |= WantedHdrColorSpace() != m_hdrColorSpaceRequested;
+    const auto requestedColorSpace = WantedHdrColorSpace();
+    m_dirty    |= requestedColorSpace != m_hdrColorSpaceRequested;
     // NV-DXVK end
 
     m_vsync     = vsync;
@@ -557,7 +558,7 @@ namespace dxvk {
 
     try {
       // NV-DXVK start: Monitor-aware HDR output
-      if (WantedHdrColorSpace() != VK_COLOR_SPACE_SRGB_NONLINEAR_KHR && !m_hdrBackBuffer) {
+      if (requestedColorSpace != VK_COLOR_SPACE_SRGB_NONLINEAR_KHR && !m_hdrBackBuffer) {
         PromoteHdrBackBuffers();
       }
       // NV-DXVK end

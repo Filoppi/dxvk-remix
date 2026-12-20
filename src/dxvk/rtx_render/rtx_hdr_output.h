@@ -21,9 +21,6 @@
 */
 #pragma once
 
-#include <algorithm>
-#include <atomic>
-#include <cmath>
 #include <memory>
 #include <mutex>
 
@@ -33,26 +30,19 @@
 
 namespace dxvk {
 
-  // The ranges the peak and paper white settings are clamped to. The UI sliders span the same ranges.
-  constexpr float kMinPeakWhiteNits = 48.0f;
-  constexpr float kMaxPeakWhiteNits = 4000.0f;
-  constexpr float kMinPaperWhiteNits = 48.0f;
-  constexpr float kMaxPaperWhiteNits = 500.0f;
-
   struct HdrLuminance {
     float paperWhiteNits;
     float peakWhiteNits;
   };
 
-  // Resolves the nits the frame is rendered for. The manual peak needs the override and a valid value, otherwise the
-  // display's own peak is used. Paper white never exceeds the peak.
-  inline HdrLuminance resolveHdrLuminance(float displayPeakWhiteNits, float requestedPaperWhiteNits, float requestedPeakWhiteNits, bool overridePeakWhite) {
-    const float detectedPeak = std::isfinite(displayPeakWhiteNits) && displayPeakWhiteNits >= 80.0f && displayPeakWhiteNits <= 10000.0f ? displayPeakWhiteNits : 1000.0f;
-    const bool hasUserPeak = std::isfinite(requestedPeakWhiteNits) && requestedPeakWhiteNits > 0.0f;
-    const float peak = overridePeakWhite && hasUserPeak ? std::clamp(requestedPeakWhiteNits, kMinPeakWhiteNits, kMaxPeakWhiteNits) : detectedPeak;
-    const float paper = std::clamp(std::isfinite(requestedPaperWhiteNits) ? requestedPaperWhiteNits : 203.0f, kMinPaperWhiteNits, kMaxPaperWhiteNits);
-    return { std::min(paper, peak), peak };
-  }
+  struct HdrRenderState {
+    bool active = false;
+    HdrLuminance luminance = { 203.0f, 1000.0f };
+
+    float relativePeak() const {
+      return active ? luminance.peakWhiteNits / luminance.paperWhiteNits : 1.0f;
+    }
+  };
 
   class DxvkHdrOutput : public CommonDeviceObject {
   public:
@@ -61,12 +51,9 @@ namespace dxvk {
 
     static void notifyDisplayChange();
     void updateDisplay(HWND window);
-    bool available() const;
-    bool active() const;
-    float getDisplayPeakWhiteNits() const;
-    float getPeakWhiteNits() const;
-    float getPaperWhiteNits() const;
-    float relativePeak() const;
+    bool available() const { return displayInfo().available; }
+    bool active() const { return renderState().active; }
+    HdrRenderState renderState() const;
     HdrLuminance resolveLuminance() const;
     bool needsUpdate(bool active, const HdrLuminance& luminance) const;
     void setActive(bool active, const HdrLuminance& luminance);
@@ -82,21 +69,21 @@ namespace dxvk {
     RTX_OPTION("rtx.hdr", float, paperWhite, 2.5375f, "Legacy paper white in 80-nit units, used only when paperWhiteNits is zero. Effective paper white is limited to 48 to 500 nits and the effective peak.");
 
   private:
-    static float requestedPaperWhiteNits() {
-      const float nits = paperWhiteNits();
-      return std::isfinite(nits) && nits > 0.0f ? nits : paperWhite() * 80.0f;
-    }
+    struct DisplayInfo {
+      bool available = false;
+      bool metadataValid = false;
+      float peakWhiteNits = 1000.0f;
+    };
+
+    DisplayInfo displayInfo() const;
+
     struct NativeDisplay;
     std::unique_ptr<NativeDisplay> m_native;
     mutable std::mutex m_mutex;
     HMONITOR m_monitor = nullptr;
     uint64_t m_generation = 0;
     uint64_t m_nextRefresh = 0;
-    bool m_available = false;
-    bool m_active = false;
-    bool m_metadataValid = false;
-    float m_displayPeakWhiteNits = 1000.0f;
-    float m_renderPeakWhiteNits = 1000.0f;
-    float m_renderPaperWhiteNits = 203.0f;
+    DisplayInfo m_display;
+    HdrRenderState m_render;
   };
 }
