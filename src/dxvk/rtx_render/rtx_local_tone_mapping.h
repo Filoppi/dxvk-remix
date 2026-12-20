@@ -49,7 +49,7 @@ namespace dxvk {
       const Resources::RaytracingOutput& rtOutput,
       bool enableAutoExposure = true);
 
-    void bindExposureResources(Rc<RtxContext> ctx, const VkExtent3D& outputExtent, LocalExposureArgs& args) const;
+    void bindExposureResources(Rc<RtxContext> ctx, LocalExposureArgs& args) const;
 
     void showImguiSettings();
 
@@ -59,6 +59,7 @@ namespace dxvk {
   private:
 
     virtual bool isEnabled() const override;
+    int clampedDisplayMip() const;
 
     virtual void createTargetResource(Rc<DxvkContext>& ctx, const VkExtent3D& targetExtent) override;
     virtual void releaseTargetResource() override;

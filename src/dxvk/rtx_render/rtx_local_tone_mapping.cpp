@@ -42,23 +42,6 @@
 namespace dxvk {
   // Defined within an unnamed namespace to ensure unique definition across binary
   namespace {
-    struct LocalExposureMipSelection {
-      int coarsest;
-      int finest;
-      // How much of the coarsest level is blended in. 1 when the level is a whole number.
-      float fraction;
-    };
-
-    // The coarsest level follows the image height, so the adaptation footprint covers the same share of the frame at
-    // every resolution: referenceMip at 1440 pixels, one level more for every doubling.
-    LocalExposureMipSelection selectLocalExposureMip(int referenceMip, uint32_t height, int levels, int displayMip) {
-      const int maximum = std::max(0, levels - 1);
-      const int finest = std::clamp(displayMip, 0, maximum);
-      const float level = std::clamp(float(referenceMip) + std::log2(std::max(1u, height) / 1440.0f), float(finest), float(maximum));
-      return { int(std::ceil(level)), finest, level - std::floor(level) };
-    }
-
-
     class LuminanceShader : public ManagedShader {
       SHADER_SOURCE(LuminanceShader, VK_SHADER_STAGE_COMPUTE_BIT, luminance)
 
@@ -148,6 +131,10 @@ namespace dxvk {
     return DxvkToneMapping::resolvedExposureMode() == DxvkToneMapping::ExposureMode::Local;
   }
 
+  int DxvkLocalToneMapping::clampedDisplayMip() const {
+    return std::clamp(displayMip(), 0, std::max(0, int(m_mipsAssemble.views.size()) - 1));
+  }
+
   void DxvkLocalToneMapping::dispatchAnalysis(
     Rc<RtxContext> ctx,
     Rc<DxvkSampler> linearSampler,
@@ -159,15 +146,19 @@ namespace dxvk {
       return;
     }
 
-    VkExtent3D finalResolution = rtOutput.m_finalOutputExtent;
+    const VkExtent3D finalResolution = rtOutput.m_finalOutputExtent;
 
     ScopedGpuProfileZone(ctx, "Local Tone Mapping");
     const VkExtent3D workgroups = util::computeBlockCount(finalResolution, VkExtent3D { 16, 16, 1 });
-    int totalMipLevels = (int)m_mipsAssemble.views.size();
-    const auto mipSelection = selectLocalExposureMip(mip(), finalResolution.height, totalMipLevels, displayMip());
-    const int displayMipLevel = mipSelection.finest;
-    const int mipLevel = mipSelection.coarsest;
-    const float mipFraction = mipSelection.fraction;
+
+    // The coarsest level follows the image height, so the adaptation footprint covers the same share of the frame at
+    // every resolution: referenceMip at 1440 pixels, one level more for every doubling.
+    const int displayMipLevel = clampedDisplayMip();
+    const int maxMip = int(m_mipsAssemble.views.size()) - 1;
+    const float level = std::clamp(float(mip()) + std::log2(std::max(1u, finalResolution.height) / 1440.0f), float(displayMipLevel), float(maxMip));
+    const int mipLevel = int(std::ceil(level));
+    // How much of the coarsest level is blended in. 1 when the level is a whole number.
+    const float mipFraction = level - float(mipLevel - 1);
 
     DebugView& debugView = ctx->getDevice()->getCommon()->metaDebugView();
 
@@ -235,7 +226,7 @@ namespace dxvk {
       BlendLaplacianArgs pushArgs = {};
       pushArgs.resolution = uvec2 { targetExtent.width, targetExtent.height };
       pushArgs.boostLocalContrast = boostLocalContrast();
-      pushArgs.coarsestBlend = i == mipLevel && mipFraction > 0.0f ? mipFraction : 1.0f;
+      pushArgs.coarsestBlend = i == mipLevel ? mipFraction : 1.0f;
       pushArgs.debugView = debugView.debugViewIdx();
       ctx->pushConstants(0, sizeof(pushArgs), &pushArgs);
       ctx->bindResourceView(BLEND_LAPLACIAN_EXPOSURE_INPUT, m_mips.views[i-1], nullptr);
@@ -257,15 +248,15 @@ namespace dxvk {
 
   }
 
-  void DxvkLocalToneMapping::bindExposureResources(Rc<RtxContext> ctx, const VkExtent3D& outputExtent, LocalExposureArgs& args) const {
-    const auto mipSelection = selectLocalExposureMip(mip(), outputExtent.height, int(m_mipsAssemble.views.size()), displayMip());
-    const auto extent = m_mips.image->mipLevelExtent(mipSelection.finest);
+  void DxvkLocalToneMapping::bindExposureResources(Rc<RtxContext> ctx, LocalExposureArgs& args) const {
+    const int finest = clampedDisplayMip();
+    const auto extent = m_mips.image->mipLevelExtent(finest);
     args.mipPixelSize = vec4 { float(extent.width), float(extent.height), 1.0f / extent.width, 1.0f / extent.height };
     args.useNarkowiczFit = RtxOptions::useLegacyACES();
     args.debugView = ctx->getDevice()->getCommon()->metaDebugView().debugViewIdx();
     const auto sampler = ctx->getResourceManager().getSampler(VK_FILTER_LINEAR, VK_SAMPLER_MIPMAP_MODE_NEAREST, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE);
-    ctx->bindResourceView(LOCAL_EXPOSURE_ASSEMBLED_INPUT, m_mipsAssemble.views[mipSelection.finest], nullptr);
-    ctx->bindResourceView(LOCAL_EXPOSURE_GUIDANCE_INPUT, m_mips.views[mipSelection.finest], nullptr);
+    ctx->bindResourceView(LOCAL_EXPOSURE_ASSEMBLED_INPUT, m_mipsAssemble.views[finest], nullptr);
+    ctx->bindResourceView(LOCAL_EXPOSURE_GUIDANCE_INPUT, m_mips.views[finest], nullptr);
     ctx->bindResourceView(LOCAL_EXPOSURE_LUMINANCE_INPUT, m_mips.views[0], nullptr);
     ctx->bindResourceView(LOCAL_EXPOSURE_WEIGHT_INPUT, m_mipsWeights.views[0], nullptr);
     ctx->bindResourceSampler(LOCAL_EXPOSURE_ASSEMBLED_INPUT, sampler);
@@ -273,12 +264,11 @@ namespace dxvk {
   }
 
   void DxvkLocalToneMapping::createTargetResource(Rc<DxvkContext>& ctx, const VkExtent3D& targetExtent) {
-    vec2 extendF = { static_cast<float>(targetExtent.width), static_cast<float>(targetExtent.height) };
-    int mipLevel = static_cast<int>(floor(log2f(std::max(extendF.x, extendF.y)))) + 1;
+    const uint32_t mipLevels = util::computeMipLevelCount(targetExtent);
 
-    m_mips = RtxMipmap::createResource(ctx, "local tone mapper mips", targetExtent, VK_FORMAT_R16G16B16A16_SFLOAT, 0, {0.f, 0.f, 0.f, 0.f}, mipLevel);
-    m_mipsWeights = RtxMipmap::createResource(ctx, "local tone mapper mips weights", targetExtent, VK_FORMAT_A2B10G10R10_UNORM_PACK32, 0, {0.f, 0.f, 0.f, 0.f}, mipLevel);
-    m_mipsAssemble = RtxMipmap::createResource(ctx, "local tone mapper mips assemble", targetExtent, VK_FORMAT_R16_SFLOAT, 0, {0.f, 0.f, 0.f, 0.f}, mipLevel);
+    m_mips = RtxMipmap::createResource(ctx, "local tone mapper mips", targetExtent, VK_FORMAT_R16G16B16A16_SFLOAT, 0, {0.f, 0.f, 0.f, 0.f}, mipLevels);
+    m_mipsWeights = RtxMipmap::createResource(ctx, "local tone mapper mips weights", targetExtent, VK_FORMAT_A2B10G10R10_UNORM_PACK32, 0, {0.f, 0.f, 0.f, 0.f}, mipLevels);
+    m_mipsAssemble = RtxMipmap::createResource(ctx, "local tone mapper mips assemble", targetExtent, VK_FORMAT_R16_SFLOAT, 0, {0.f, 0.f, 0.f, 0.f}, mipLevels);
   }
 
   void DxvkLocalToneMapping::releaseTargetResource() {

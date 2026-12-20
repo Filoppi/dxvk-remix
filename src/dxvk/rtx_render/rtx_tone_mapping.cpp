@@ -314,7 +314,7 @@ namespace dxvk {
     args.saturation = saturation();
     args.gradingStrength = std::clamp(colorGradingStrength(), 0.0f, 1.0f);
     if (args.localExposure) {
-      m_device->getCommon()->metaLocalToneMapping().bindExposureResources(ctx, rtOutput.m_finalOutputExtent, args.localExposureArgs);
+      m_device->getCommon()->metaLocalToneMapping().bindExposureResources(ctx, args.localExposureArgs);
     }
     ctx->pushConstants(0, sizeof(args), &args);
     ctx->bindResourceView(DISPLAY_TONEMAPPING_COLOR_INPUT_OUTPUT, rtOutput.m_finalOutput.view(Resources::AccessType::ReadWrite), nullptr);
@@ -388,7 +388,7 @@ namespace dxvk {
     ToneMappingHistogramArgs pushArgs = {};
     pushArgs.enableAutoExposure = autoExposureEnabled;
     if (localExposure) {
-      m_device->getCommon()->metaLocalToneMapping().bindExposureResources(ctx, colorBuffer.view->imageInfo().extent, pushArgs.localExposure);
+      m_device->getCommon()->metaLocalToneMapping().bindExposureResources(ctx, pushArgs.localExposure);
     }
     pushArgs.toneCurveMinStops = toneCurveMinStops();
     pushArgs.toneCurveMaxStops = toneCurveMaxStops();
