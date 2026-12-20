@@ -31,27 +31,26 @@ static const float3x3 ACESOutputMat =
     {-0.00327, -0.07276,  1.07602}
 };
 
-float3 RRTAndODTFit(float3 v, bool suppressBlackLevelClamp)
+// Hill's published fit subtracts a constant black offset, which pushes the darkest inputs below zero
+// and clips them away. The offset fades in with a smootherstep while the numerator is below three offsets,
+// so black maps to zero, the shadows stay monotonic, and the curve above that range is unchanged.
+float3 RRTAndODTFit(float3 v)
 {
-    // NOTE: ACES with 'suppressBlackLevelClamp=true' is only used in the local tonemapper
-    //       to calculate a multiplier for a given pixel to evaluate its local intensity
-    //       to apply per-pixel exposure normalization to preserve more details, and
-    //       only after that, the actual ACES is applied over that normalized color.
-    //       Without 'suppressBlackLevelClamp=true', the local tonemapper will
-    //       incorrectly crash the almost-black colors because of the local intensity evaluation.
-    //       Look the comments in 'final_combine.comp.slang'
+    const float shadowOffset = 0.000090537f;
+    const float3 numerator = v * (v + 0.0245786f);
+    const float3 denominator = v * (0.983729f * v + 0.4329510f) + 0.238081f;
 
-    float3 a = v * (v + 0.0245786f) - (suppressBlackLevelClamp ? 0.f : 0.000090537f);
-    float3 b = v * (0.983729f * v + 0.4329510f) + 0.238081f;
-    return a / b;
+    const float3 t = saturate(numerator / (3.0f * shadowOffset));
+    const float3 offsetWeight = t * t * t * (t * (6.0f * t - 15.0f) + 10.0f);
+    return (numerator - shadowOffset * offsetWeight) / denominator;
 }
 
-float3 ACESFitted(float3 color, bool suppressBlackLevelClamp)
+float3 ACESFitted(float3 color)
 {
     color = mul(ACESInputMat, color);
 
     // Apply RRT and ODT
-    color = RRTAndODTFit(color, suppressBlackLevelClamp);
+    color = RRTAndODTFit(color);
 
     color = mul(ACESOutputMat, color);
 

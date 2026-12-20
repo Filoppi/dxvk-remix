@@ -2,7 +2,7 @@
 
 ## Code layout
 
-`tone_curves.slangh` contains the two ACES fits, their HDR extensions and the Alt RGB shoulder.
+`tone_curves.slangh` includes the Hill fit from `ACES.hlsl` and defines the Narkowicz fit, both HDR extensions and the Alt RGB shoulder.
 `display_tone_mapping.slangh` selects the curve and applies grading and brightness.
 `tonemapping.slangh` contains the exposure helpers and `display_color_spaces.slangh` contains the color transforms.
 
