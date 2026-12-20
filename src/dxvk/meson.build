@@ -247,6 +247,8 @@ dxvk_src = files([
   'rtx_render/rtx_geometry_utils.h',
   'rtx_render/rtx_global_volumetrics.cpp',
   'rtx_render/rtx_global_volumetrics.h',
+  'rtx_render/rtx_hdr_output.cpp',
+  'rtx_render/rtx_hdr_output.h',
   'rtx_render/rtx_gpu_crash_recorder.cpp',
   'rtx_render/rtx_gpu_crash_recorder.h',
   'rtx_render/rtx_gpu_overrides.cpp',

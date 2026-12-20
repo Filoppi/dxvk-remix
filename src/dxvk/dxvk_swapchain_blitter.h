@@ -54,6 +54,20 @@ namespace dxvk {
             uint32_t            cpCount,
       const DxvkGammaCp*        cpData);
 
+    // NV-DXVK start: HDR output
+    /**
+     * \brief Sets HDR encoding for presentation
+     *
+     * Reads the gamma 2.2 working buffer with 1.0 at \p paperWhiteNits.
+     * HDR10 converts to BT.2020/PQ. The SDR gamma ramp is skipped in HDR.
+     * \param [in] mode 0: SDR, 1: HDR10
+     * \param [in] paperWhiteNits Nits of back buffer 1.0
+     */
+    void setHdrOutput(
+            uint32_t            mode,
+            float               paperWhiteNits);
+    // NV-DXVK end
+
   private:
 
     enum BindingIds : uint32_t {
@@ -67,7 +81,16 @@ namespace dxvk {
         VkExtent2D srcExtent;
         VkOffset2D dstOffset;
       };
+      // NV-DXVK start: HDR output
+      uint32_t outputMode;
+      float paperWhiteNits;
+      // NV-DXVK end
     };
+
+    // NV-DXVK start: HDR output
+    uint32_t            m_outputMode = 0;
+    float               m_paperWhiteNits = 203.0f;
+    // NV-DXVK end
 
     Rc<DxvkDevice>      m_device;
 
