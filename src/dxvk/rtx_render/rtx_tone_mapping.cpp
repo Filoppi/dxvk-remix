@@ -128,11 +128,7 @@ namespace dxvk {
     if (selected >= ExposureMode::Global && selected <= ExposureMode::None) {
       return selected;
     }
-    switch (RtxOptions::tonemappingMode()) {
-    case TonemappingMode::Local: return ExposureMode::Local;
-    case TonemappingMode::Alt: return ExposureMode::None;
-    default: return ExposureMode::Global;
-    }
+    return RtxOptions::tonemappingMode() == TonemappingMode::Local ? ExposureMode::Local : ExposureMode::Global;
   }
 
   DxvkToneMapping::CurveSettings DxvkToneMapping::resolveCurve(Curve selected) {
@@ -274,7 +270,7 @@ namespace dxvk {
     const ExposureMode exposure = resolvedExposureMode();
     const auto [displayCurve, useNarkowiczFit, adaptive] = resolveCurve(curve());
     const bool localExposure = exposure == ExposureMode::Local;
-    const bool meterExposure = autoExposureEnabled && (exposure != ExposureMode::None || exposureMode() == ExposureMode::GameDefault);
+    const bool meterExposure = autoExposureEnabled && exposure != ExposureMode::None;
     const float exposureFactor = localExposure ? DxvkLocalToneMapping::exposureFactor() : globalExposureFactor();
     const bool modeChanged = exposure != m_previousExposureMode || displayCurve != m_previousCurve;
     m_resetState |= resetHistory || modeChanged || peak != m_outputPeak || adaptive != m_previouslyAdaptive;

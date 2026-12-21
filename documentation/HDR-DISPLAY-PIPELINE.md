@@ -27,7 +27,7 @@ Exposure type and Tone mapper are independent. Local exposure can feed any curve
 | None of these options set | Local | ACES with the Narkowicz fit |
 | `tonemappingMode` Local (default) | Local | ACES, if `localtonemap.finalizeWithACES` (default on), otherwise None |
 | `tonemappingMode` Global | Global | Adaptive Histogram, then ACES if `tonemap.finalizeWithACES`, if `tonemappingEnabled`; otherwise None |
-| `tonemappingMode` Alt | Manual bias from `rtx.altTonemap.exposureBias`, multiplied by auto exposure when enabled | Alt RGB shoulder |
+| `tonemappingMode` Alt | Global, with the bias from `rtx.altTonemap.exposureBias` | Alt RGB shoulder |
 
 A Game default ACES curve takes its fit from `rtx.useLegacyACES`: true is Narkowicz, false is Hill. Half-Life 2 RTX
 ships with `rtx.useLegacyACES = False`, so it resolves to the Hill fit.
