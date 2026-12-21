@@ -104,15 +104,15 @@ float hillAcesExtended(float x)
   return 0.18f + kHillMidGraySlope * (x - kHillMidGrayInput);
 }
 
-// Works between Hill's input and output matrices, like ACESFitted.
+// Works between the same input and output matrices as ACESFitted.
 float3 hillAcesExtended(float3 color)
 {
-  color = max(mul(ACESInputMat, color), 0.0f);
+  color = max(mul(CustomInputMat, color), 0.0f);
   color = float3(
     hillAcesExtended(color.x),
     hillAcesExtended(color.y),
     hillAcesExtended(color.z));
-  return mul(ACESOutputMat, color);
+  return mul(CustomOutputMat, color);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
