@@ -70,7 +70,7 @@ void main(uint2 pixel : SV_DispatchThreadID)
     {
       color = applyAdaptiveCurve(color);
     }
-    color = applyDisplayToneCurve(color, cb.curve, cb.acesNarkowiczFit, cb.outputPeak, cb.altToeStrength);
+    color = applyDisplayToneCurve(color, cb.curve, cb.acesNarkowiczFit, cb.outputPeak, cb.novaToeStrength);
   }
   if (cb.colorGradingEnabled)
   {

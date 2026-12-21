@@ -60,7 +60,7 @@
 static const uint32_t kDisplayCurveGameDefault = 0;
 static const uint32_t kDisplayCurveNone = 1;
 static const uint32_t kDisplayCurveAces = 2;
-static const uint32_t kDisplayCurveAlt = 3;
+static const uint32_t kDisplayCurveNova = 3;
 static const uint32_t kDisplayCurveAdaptive = 4;
 
 static const uint32_t ditherModeNone = 0;
@@ -156,7 +156,7 @@ struct DisplayToneMappingArgs {
   float toneCurveMinStops;
   float toneCurveMaxStops;
   uint hdrOutput;
-  float altToeStrength;
+  float novaToeStrength;
 };
 
 #endif  // TONEMAPPING_H

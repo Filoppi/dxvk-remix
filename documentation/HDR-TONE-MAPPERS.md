@@ -2,7 +2,7 @@
 
 ## Code layout
 
-`tone_curves.slangh` includes the Hill fit from `ACES.hlsl` and defines the Narkowicz fit, both HDR extensions and the Alt RGB shoulder.
+`tone_curves.slangh` includes the Hill fit from `ACES.hlsl` and defines the Narkowicz fit, both HDR extensions and the Nova curve.
 `display_tone_mapping.slangh` selects the curve and applies grading and brightness.
 `tonemapping.slangh` contains the exposure helpers and `display_color_spaces.slangh` contains the color transforms.
 
@@ -13,7 +13,7 @@
 | 0 | Game default, see [HDR-DISPLAY-PIPELINE.md](HDR-DISPLAY-PIPELINE.md) |
 | 1 | None. No shoulder. SDR clips to 0 to 1, HDR clips to the peak in BT.2020. |
 | 2 | ACES. `rtx.tonemap.acesFit` picks the Hill fit (0, default) or the Narkowicz fit (1). |
-| 3 | Alt RGB shoulder, with a toe below middle gray (`rtx.altTonemap.enableToe`, `rtx.altTonemap.toeStrength`). |
+| 3 | Nova, with a toe below middle gray (`rtx.novaTonemap.enableToe`, `rtx.novaTonemap.toeStrength`). |
 | 4 | Adaptive histogram, a luminance curve built from the image's histogram each frame. |
 
 In SDR every curve's peak is 1. In HDR it is peak white / paper white.
@@ -41,9 +41,9 @@ x0 is the positive root of N(x) - 0.18 D(x) = 0 and m follows from the quotient 
 The two fits put middle gray at different brightness: Narkowicz maps 0.18 to 0.267 and Hill maps it to about 0.106, so
 switching fits changes the overall brightness by about 1.3 stops.
 
-### Alt RGB shoulder
+### Nova
 
-`altToneCurve` runs the toe first, in BT.709 with each primary pulled 15% toward D65 so deepened shadows do not
+`novaToneCurve` runs the toe first, in BT.709 with each primary pulled 15% toward D65 so deepened shadows do not
 oversaturate. It then applies a shoulder anchored at 0.18 in expanded BT.709. Both steps pass negative channel values through.
 
 ### DLSS-NR round trip

@@ -64,30 +64,30 @@ namespace dxvk {
       GameDefault = kDisplayCurveGameDefault,
       None = kDisplayCurveNone,
       Aces = kDisplayCurveAces,
-      Alt = kDisplayCurveAlt,
+      Nova = kDisplayCurveNova,
       Adaptive = kDisplayCurveAdaptive,
     };
     enum class AcesFit : uint32_t { Hill = 0, Narkowicz = 1 };
 
     static ExposureMode resolvedExposureMode(ExposureMode selected = exposureMode());
 
-    // Alt has its own exposure bias when the game selects Alt and exposure is set to Game default.
-    struct AltTonemap {
-      RTX_OPTION("rtx.altTonemap", float, exposureBias, -2.0f,
-        "Manual exposure in EV while the game selects the Alt tone mapper and the exposure type is Game default. "
+    // Nova has its own exposure bias when the game selects Nova and exposure is set to Game default.
+    struct NovaTonemap {
+      RTX_OPTION("rtx.novaTonemap", float, exposureBias, -2.0f,
+        "Manual exposure in EV while the game selects the Nova tone mapper and the exposure type is Game default. "
         "Auto exposure multiplies it when enabled.");
-      RTX_OPTION("rtx.altTonemap", bool, enableToe, true,
-        "Adds a smooth toe below middle gray (0.18) to the Alt RGB shoulder. The toe runs before the shoulder, "
+      RTX_OPTION("rtx.novaTonemap", bool, enableToe, true,
+        "Adds a smooth toe below middle gray (0.18) to the Nova curve. The toe runs before the shoulder, "
         "in BT.709 with its primaries pulled 15% toward white, so deepened shadows do not oversaturate.");
-      RTX_OPTION("rtx.altTonemap", float, toeStrength, 1.3f,
-        "Strength of the Alt toe. 1 is neutral, values above 1 deepen shadows and values below 1 lift them.");
+      RTX_OPTION("rtx.novaTonemap", float, toeStrength, 1.3f,
+        "Strength of the Nova toe. 1 is neutral, values above 1 deepen shadows and values below 1 lift them.");
     };
 
     RTX_OPTION("rtx.tonemap", ExposureMode, exposureMode, ExposureMode::GameDefault,
       "Exposure adaptation before the final tone curve: 0: Game default, 1: Global auto exposure, 2: Local adaptation, 3: None (manual exposure only).");
     RTX_OPTION("rtx.tonemap", Curve, curve, Curve::GameDefault,
       "Final display tone curve, independent of exposure adaptation: 0: Game default (the curve the game's rtx.tonemappingMode and ACES options select), "
-      "1: None (clipped to the display), 2: ACES (rtx.tonemap.acesFit selects the fit), 3: Alt RGB shoulder, 4: Adaptive histogram (luminance).");
+      "1: None (clipped to the display), 2: ACES (rtx.tonemap.acesFit selects the fit), 3: Nova, 4: Adaptive histogram (luminance).");
     RTX_OPTION("rtx.tonemap", AcesFit, acesFit, AcesFit::Hill,
       "ACES fit used when rtx.tonemap.curve is 2: 0: Hill fit, with its input and output color matrices, 1: Narkowicz fit, per channel. A Game default ACES curve follows rtx.useLegacyACES instead.");
 
@@ -101,7 +101,7 @@ namespace dxvk {
     };
 
     static CurveSettings resolveCurve(Curve selected);
-    static bool useAltExposureBias();
+    static bool useNovaExposureBias();
     static float globalExposureFactor();
     static float neuralRenderingExposureFactor();
 

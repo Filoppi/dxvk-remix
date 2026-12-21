@@ -8,7 +8,7 @@ rendered scene and the display encoding.
 The panel has four parts, in this order:
 
 1. **Brightness.** Moves middle gray without changing black or the peak. Hidden in HDR, where paper white sets it.
-2. **Tone mapper** (`rtx.tonemap.curve`). None, ACES (Hill or Narkowicz fit), Alt RGB shoulder, or Adaptive
+2. **Tone mapper** (`rtx.tonemap.curve`). None, ACES (Hill or Narkowicz fit), Nova, or Adaptive
    Histogram. Game default uses the curve the game's configuration selects, see below. The curves are described in
    [HDR-TONE-MAPPERS.md](HDR-TONE-MAPPERS.md).
 3. **Exposure type** (`rtx.tonemap.exposureMode`). Global auto exposure, Local adaptation, or None (manual exposure
@@ -27,7 +27,7 @@ Exposure type and Tone mapper are independent. Local exposure can feed any curve
 | None of these options set | Local | ACES with the Narkowicz fit |
 | `tonemappingMode` Local (default) | Local | ACES, if `localtonemap.finalizeWithACES` (default on), otherwise None |
 | `tonemappingMode` Global | Global | Adaptive Histogram, then ACES if `tonemap.finalizeWithACES`, if `tonemappingEnabled`; otherwise None |
-| `tonemappingMode` Alt | Global, with the bias from `rtx.altTonemap.exposureBias` | Alt RGB shoulder |
+| `tonemappingMode` Nova | Global, with the bias from `rtx.novaTonemap.exposureBias` | Nova |
 
 A Game default ACES curve takes its fit from `rtx.useLegacyACES`: true is Narkowicz, false is Hill. Half-Life 2 RTX
 ships with `rtx.useLegacyACES = False`, so it resolves to the Hill fit.

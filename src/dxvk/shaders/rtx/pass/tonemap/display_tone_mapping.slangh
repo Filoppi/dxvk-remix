@@ -24,7 +24,7 @@
 #include "rtx/pass/tonemap/tonemapping.slangh"
 
 // Applies the display tone curve `curve` (kDisplayCurve*) to exposed linear Rec.709 color.
-float3 applyDisplayToneCurve(float3 color, uint curve, bool acesNarkowiczFit, float peak, float altToeStrength)
+float3 applyDisplayToneCurve(float3 color, uint curve, bool acesNarkowiczFit, float peak, float novaToeStrength)
 {
   // Float32 curve evaluation retains exposed values beyond the FP16 storage range.
   color = float3(isValidValue(color.r) ? clamp(color.r, -1e15f, 1e15f) : 0.0f,
@@ -34,9 +34,9 @@ float3 applyDisplayToneCurve(float3 color, uint curve, bool acesNarkowiczFit, fl
   {
     return ACESFilmHDR(color, acesNarkowiczFit, peak);
   }
-  if (curve == kDisplayCurveAlt)
+  if (curve == kDisplayCurveNova)
   {
-    return altToneCurve(color, peak, altToeStrength);
+    return novaToneCurve(color, peak, novaToeStrength);
   }
   return color;
 }

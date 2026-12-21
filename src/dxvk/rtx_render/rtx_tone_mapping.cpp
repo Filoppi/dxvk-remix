@@ -141,8 +141,8 @@ namespace dxvk {
     switch (RtxOptions::tonemappingMode()) {
     case TonemappingMode::Local:
       return { DxvkLocalToneMapping::gameFinalizesWithACES() ? Curve::Aces : Curve::None, narkowicz, false };
-    case TonemappingMode::Alt:
-      return { Curve::Alt, narkowicz, false };
+    case TonemappingMode::Nova:
+      return { Curve::Nova, narkowicz, false };
     default:
       // The original global mapper applies the adaptive histogram before its optional ACES fit.
       if (!tonemappingEnabled()) {
@@ -152,17 +152,17 @@ namespace dxvk {
     }
   }
 
-  bool DxvkToneMapping::useAltExposureBias() {
-    return exposureMode() == ExposureMode::GameDefault && RtxOptions::tonemappingMode() == TonemappingMode::Alt;
+  bool DxvkToneMapping::useNovaExposureBias() {
+    return exposureMode() == ExposureMode::GameDefault && RtxOptions::tonemappingMode() == TonemappingMode::Nova;
   }
 
   float DxvkToneMapping::globalExposureFactor() {
-    return exp2f(useAltExposureBias() ? AltTonemap::exposureBias() : exposureBias());
+    return exp2f(useNovaExposureBias() ? NovaTonemap::exposureBias() : exposureBias());
   }
 
   float DxvkToneMapping::neuralRenderingExposureFactor() {
     // Both DLSS-NR passes use the game's bias independently of the final display exposure override.
-    return exp2f(RtxOptions::tonemappingMode() == TonemappingMode::Alt ? AltTonemap::exposureBias() : exposureBias());
+    return exp2f(RtxOptions::tonemappingMode() == TonemappingMode::Nova ? NovaTonemap::exposureBias() : exposureBias());
   }
 
   void DxvkToneMapping::prewarmShaders(DxvkPipelineManager& pipelineManager) const {
@@ -192,7 +192,7 @@ namespace dxvk {
     }
 
     // The Game default entries name what the game's configuration resolves to. The arrays are indexed by enum value.
-    static const char* const kCurveNames[] = { "Game default", "None", "ACES", "Alt RGB shoulder", "Adaptive Histogram (luminance)" };
+    static const char* const kCurveNames[] = { "Game default", "None", "ACES", "Nova", "Adaptive Histogram (luminance)" };
     static const char* const kExposureNames[] = { "Game default", "Global", "Local", "None" };
     static_assert(IM_ARRAYSIZE(kCurveNames) == uint32_t(Curve::Adaptive) + 1);
     static_assert(IM_ARRAYSIZE(kExposureNames) == uint32_t(ExposureMode::None) + 1);
@@ -213,10 +213,10 @@ namespace dxvk {
     if (curve() == Curve::Aces) {
       RemixGui::Combo("ACES Fit", &acesFitObject(), "Hill (newer fit)\0Narkowicz (legacy fit)\0");
     }
-    if (settings.curve == Curve::Alt) {
-      RemixGui::Checkbox("Toe", &AltTonemap::enableToeObject());
-      if (AltTonemap::enableToe()) {
-        RemixGui::SliderFloat("Toe Strength", &AltTonemap::toeStrengthObject(), 0.5f, 3.f);
+    if (settings.curve == Curve::Nova) {
+      RemixGui::Checkbox("Toe", &NovaTonemap::enableToeObject());
+      if (NovaTonemap::enableToe()) {
+        RemixGui::SliderFloat("Toe Strength", &NovaTonemap::toeStrengthObject(), 0.5f, 3.f);
       }
     }
     RemixGui::Separator();
@@ -228,8 +228,8 @@ namespace dxvk {
     RemixGui::Combo("Exposure type", &exposureModeObject(), exposureNames, IM_ARRAYSIZE(exposureNames));
     if (resolvedExposureMode() == ExposureMode::Local) {
       m_device->getCommon()->metaLocalToneMapping().showImguiSettings();
-    } else if (useAltExposureBias()) {
-      RemixGui::DragFloat("Manual Exposure (EV)", &AltTonemap::exposureBiasObject(), 0.01f, -4.f, 4.f);
+    } else if (useNovaExposureBias()) {
+      RemixGui::DragFloat("Manual Exposure (EV)", &NovaTonemap::exposureBiasObject(), 0.01f, -4.f, 4.f);
     } else {
       RemixGui::DragFloat("Manual Exposure (EV)", &exposureBiasObject(), 0.01f, -12.f, 12.f);
     }
@@ -300,7 +300,7 @@ namespace dxvk {
     args.adaptiveCurve = adaptive;
     args.debugMode = tuningMode() && adaptive;
     args.hdrOutput = hdrOutput.active;
-    args.altToeStrength = AltTonemap::enableToe() ? AltTonemap::toeStrength() : 1.0f;
+    args.novaToeStrength = NovaTonemap::enableToe() ? NovaTonemap::toeStrength() : 1.0f;
     args.toneCurveMinStops = toneCurveMinStops();
     args.toneCurveMaxStops = toneCurveMaxStops();
     args.midGrayScale = hdrOutput.active ? 1.0f : exp2f(RtxOptions::calcUserEVBias());

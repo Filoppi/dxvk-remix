@@ -20,7 +20,7 @@
 * DEALINGS IN THE SOFTWARE.
 */
 
-// ACES and Alt RGB curves for SDR and HDR. See documentation/HDR-TONE-MAPPERS.md.
+// ACES and Nova curves for SDR and HDR. See documentation/HDR-TONE-MAPPERS.md.
 #pragma once
 
 #include "rtx/pass/tonemap/ACES.hlsl"
@@ -139,7 +139,7 @@ float3 ACESFilmHDR(float3 color, bool useNarkowiczFit, float peak)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Alt RGB shoulder
+// Nova
 
 // BT.709 with each primary pulled 15% of the way to D65 in xy, white unchanged. The toe runs in this narrower space,
 // so it deepens shadows without oversaturating them.
@@ -188,7 +188,7 @@ float3 compressHighlights(float3 color, float peak)
   return mul(XYZ_EXPANDED_BT709_TO_BT709_MAT, color);
 }
 
-float3 altToneCurve(float3 color, float peak, float toeStrength = 1.0f)
+float3 novaToneCurve(float3 color, float peak, float toeStrength = 1.0f)
 {
   if (toeStrength != 1.0f)
   {
