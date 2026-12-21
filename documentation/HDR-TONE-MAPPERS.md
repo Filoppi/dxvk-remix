@@ -18,6 +18,9 @@
 
 In SDR every curve's peak is 1. In HDR it is peak white / paper white.
 
+The Tone mapper menu lists the two ACES fits as separate entries, ACES (Hill fit) and ACES (Narkowicz fit).
+Choosing either one sets both `rtx.tonemap.curve` and `rtx.tonemap.acesFit`, so config files keep working unchanged.
+
 ### ACES
 
 SDR uses two fits: `ACESFilmApproximation` (Narkowicz, per Rec.709 channel) and `ACESFitted` (Hill,

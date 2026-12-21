@@ -205,14 +205,34 @@ namespace dxvk {
       gameCurveDetail += ", adaptive histogram";
     }
     const std::string gameCurveName = str::format("Game default (", gameCurveDetail, ")");
-    const char* curveNames[IM_ARRAYSIZE(kCurveNames)];
-    std::copy(std::begin(kCurveNames), std::end(kCurveNames), curveNames);
-    curveNames[0] = gameCurveName.c_str();
-    RemixGui::Combo("Tone mapper", &curveObject(), curveNames, IM_ARRAYSIZE(curveNames));
-    const auto settings = resolveCurve(curve());
-    if (curve() == Curve::Aces) {
-      RemixGui::Combo("ACES Fit", &acesFitObject(), "Hill (newer fit)\0Narkowicz (legacy fit)\0");
+
+    // Each ACES fit has its own tone mapper entry, which sets both rtx.tonemap.curve and rtx.tonemap.acesFit.
+    // Entries after the Narkowicz entry are offset by one from their Curve value.
+    constexpr int kAcesNarkowiczEntry = int(Curve::Aces) + 1;
+    const char* curveEntries[] = {
+      gameCurveName.c_str(), "None", "ACES (Hill fit)", "ACES (Narkowicz fit)", "Nova", "Adaptive Histogram (luminance)"
+    };
+    static_assert(IM_ARRAYSIZE(curveEntries) == IM_ARRAYSIZE(kCurveNames) + 1);
+    {
+      RemixGui::RtxOptionUxWrapper wrapper(&curveObject());
+      int entry = int(curve());
+      if (curve() > Curve::Aces || (curve() == Curve::Aces && acesFit() == AcesFit::Narkowicz)) {
+        entry += 1;
+      }
+      if (RemixGui::Combo("Tone mapper", &entry, curveEntries, IM_ARRAYSIZE(curveEntries))) {
+        if (entry < kAcesNarkowiczEntry) {
+          curveObject().setDeferred(Curve(entry));
+        } else if (entry == kAcesNarkowiczEntry) {
+          curveObject().setDeferred(Curve::Aces);
+        } else {
+          curveObject().setDeferred(Curve(entry - 1));
+        }
+        if (entry == int(Curve::Aces) || entry == kAcesNarkowiczEntry) {
+          acesFitObject().setDeferred(entry == kAcesNarkowiczEntry ? AcesFit::Narkowicz : AcesFit::Hill);
+        }
+      }
     }
+    const auto settings = resolveCurve(curve());
     if (settings.curve == Curve::Nova) {
       RemixGui::Checkbox("Toe", &NovaTonemap::enableToeObject());
       if (NovaTonemap::enableToe()) {
