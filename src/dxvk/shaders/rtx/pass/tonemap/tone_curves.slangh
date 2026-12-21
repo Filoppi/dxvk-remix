@@ -29,7 +29,7 @@
 // ---------------------------------------------------------------------------------------------------------------------
 // Shared highlight shoulder
 
-float reinhardPiecewiseSmooth(float x, float peak, float anchor)
+float reinhardPiecewiseSmooth(float x, float peak, float anchor, float shoulder)
 {
   if (x <= anchor)
   {
@@ -38,16 +38,16 @@ float reinhardPiecewiseSmooth(float x, float peak, float anchor)
 
   const float range = peak - anchor;
   const float t = (x - anchor) / range;
-  const float s = exp(-0.01f / (t * t));
+  const float s = exp(-shoulder / (t * t));
   return anchor + range * t / (1.0f + t * s);
 }
 
-float3 reinhardPiecewiseSmooth(float3 color, float peak, float anchor)
+float3 reinhardPiecewiseSmooth(float3 color, float peak, float anchor, float shoulder = 0.01f)
 {
   return float3(
-    reinhardPiecewiseSmooth(color.x, peak, anchor),
-    reinhardPiecewiseSmooth(color.y, peak, anchor),
-    reinhardPiecewiseSmooth(color.z, peak, anchor));
+    reinhardPiecewiseSmooth(color.x, peak, anchor, shoulder),
+    reinhardPiecewiseSmooth(color.y, peak, anchor, shoulder),
+    reinhardPiecewiseSmooth(color.z, peak, anchor, shoulder));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -181,14 +181,14 @@ float3 toePiecewiseSmooth(float3 color, float strength, float anchor)
 }
 
 // Rolls highlights above middle gray off towards `peak`, in the D65-preserving expanded BT.709 basis.
-float3 compressHighlights(float3 color, float peak)
+float3 compressHighlights(float3 color, float peak, float shoulder)
 {
   color = mul(BT709_TO_XYZ_EXPANDED_BT709_MAT, color);
-  color = reinhardPiecewiseSmooth(color, peak, 0.18f);
+  color = reinhardPiecewiseSmooth(color, peak, 0.18f, shoulder);
   return mul(XYZ_EXPANDED_BT709_TO_BT709_MAT, color);
 }
 
-float3 novaToneCurve(float3 color, float peak, float toeStrength = 1.0f)
+float3 novaToneCurve(float3 color, float peak, float toeStrength, float shoulder)
 {
   if (toeStrength != 1.0f)
   {
@@ -197,5 +197,5 @@ float3 novaToneCurve(float3 color, float peak, float toeStrength = 1.0f)
     color = mul(toePrimariesToBt709, color);
   }
 
-  return compressHighlights(color, peak);
+  return compressHighlights(color, peak, shoulder);
 }

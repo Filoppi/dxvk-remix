@@ -48,6 +48,8 @@ switching fits changes the overall brightness by about 1.3 stops.
 
 `novaToneCurve` runs the toe first, in BT.709 with each primary pulled 15% toward D65 so deepened shadows do not
 oversaturate. It then applies a shoulder anchored at 0.18 in expanded BT.709. Both steps pass negative channel values through.
+`rtx.novaTonemap.shoulder` ranges from 0.001 to 1 and defaults to 0.01. Raising it delays compression above middle gray.
+It affects Nova in both SDR and HDR. ACES and the DLSS-NR round trip keep the fixed shoulder of 0.01.
 
 ### DLSS-NR round trip
 

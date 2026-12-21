@@ -79,6 +79,8 @@ namespace dxvk {
       RTX_OPTION("rtx.novaTonemap", bool, enableToe, true,
         "Adds a smooth toe below middle gray (0.18) to the Nova curve. The toe runs before the shoulder, "
         "in BT.709 with its primaries pulled 15% toward white, so deepened shadows do not oversaturate.");
+      RTX_OPTION("rtx.novaTonemap", float, shoulder, 0.01f,
+        "Higher values keep Nova highlights linear longer before rolling off toward the display peak.");
       RTX_OPTION("rtx.novaTonemap", float, toeStrength, 1.3f,
         "Strength of the Nova toe. 1 is neutral, values above 1 deepen shadows and values below 1 lift them.");
     };

@@ -234,6 +234,7 @@ namespace dxvk {
     }
     const auto settings = resolveCurve(curve());
     if (settings.curve == Curve::Nova) {
+      RemixGui::SliderFloat("Shoulder", &NovaTonemap::shoulderObject(), 0.001f, 1.0f, "%.3f", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
       RemixGui::Checkbox("Toe", &NovaTonemap::enableToeObject());
       if (NovaTonemap::enableToe()) {
         RemixGui::SliderFloat("Toe Strength", &NovaTonemap::toeStrengthObject(), 0.5f, 3.f);
@@ -320,6 +321,7 @@ namespace dxvk {
     args.adaptiveCurve = adaptive;
     args.debugMode = tuningMode() && adaptive;
     args.hdrOutput = hdrOutput.active;
+    args.novaShoulder = std::clamp(NovaTonemap::shoulder(), 0.001f, 1.0f);
     args.novaToeStrength = NovaTonemap::enableToe() ? NovaTonemap::toeStrength() : 1.0f;
     args.toneCurveMinStops = toneCurveMinStops();
     args.toneCurveMaxStops = toneCurveMaxStops();

@@ -157,6 +157,7 @@ struct DisplayToneMappingArgs {
   float toneCurveMaxStops;
   uint hdrOutput;
   float novaToeStrength;
+  float novaShoulder;
 };
 
 #endif  // TONEMAPPING_H
