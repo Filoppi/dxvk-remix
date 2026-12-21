@@ -350,7 +350,9 @@ namespace dxvk {
     m_presentParams = *pPresentParams;
     m_window = m_presentParams.hDeviceWindow;
     // NV-DXVK start: Monitor-aware HDR output
-    m_device->getCommon()->metaHdrOutput().updateDisplay(m_window);
+    if (IsHdrOutput()) {
+      m_device->getCommon()->metaHdrOutput().updateDisplay(m_window);
+    }
     // NV-DXVK end
 
     sentry::setTag("windowed", m_presentParams.Windowed ? "true" : "false");
@@ -394,6 +396,9 @@ namespace dxvk {
 
 
   D3D9SwapChainEx::~D3D9SwapChainEx() {
+    // NV-DXVK start: HDR output
+    ReleaseHdrOutput();
+    // NV-DXVK end
     // NV-DXVK start: input-queue liveness ping
     if (m_inputPingThread.joinable()) {
       {
@@ -547,7 +552,14 @@ namespace dxvk {
                   !GetPresenter()->hasSwapChain();
     // NV-DXVK end
     // NV-DXVK start: HDR output
-    m_device->getCommon()->metaHdrOutput().updateDisplay(m_window);
+    // Some games present only through an additional swapchain. Use the first one until the implicit chain presents.
+    auto& hdrSwapchain = m_parent->m_hdrSwapchain;
+    if (hdrSwapchain == nullptr || (this == m_parent->m_implicitSwapchain.ptr() && hdrSwapchain != this)) {
+      hdrSwapchain = this;
+    }
+    if (IsHdrOutput()) {
+      m_device->getCommon()->metaHdrOutput().updateDisplay(m_window);
+    }
     const auto requestedColorSpace = WantedHdrColorSpace();
     m_dirty    |= requestedColorSpace != m_hdrColorSpaceRequested;
     // NV-DXVK end
@@ -1097,6 +1109,9 @@ namespace dxvk {
       hWindow = m_parent->GetWindow();
 
     if (m_presentParams.hDeviceWindow == hWindow) {
+      // NV-DXVK start: HDR output
+      ReleaseHdrOutput();
+      // NV-DXVK end
       // NV-DXVK start: DLFG integration
       m_device->synchronizePresenter();
 
@@ -1294,7 +1309,7 @@ namespace dxvk {
       // NV-DXVK start: HDR output
       const bool hdr10 = m_hdrBackBuffer && info.format.colorSpace == VK_COLOR_SPACE_HDR10_ST2084_EXT;
       const HdrLuminance luminance = hdrOutput.resolveLuminance();
-      if (i == 0 && frameHdr.needsUpdate(hdr10, luminance)) {
+      if (i == 0 && IsHdrOutput() && frameHdr.needsUpdate(hdr10, luminance)) {
         // Drain queued scene work before publishing the next frame's output parameters.
         m_parent->SynchronizeCsThread();
         hdrOutput.setActive(hdr10, luminance);
@@ -1867,8 +1882,18 @@ namespace dxvk {
 
 
   // NV-DXVK start: HDR output
+  bool D3D9SwapChainEx::IsHdrOutput() const {
+    // The implicit chain is constructed before the device stores it.
+    return m_parent->m_implicitSwapchain == nullptr || m_parent->m_hdrSwapchain == this;
+  }
+
+  void D3D9SwapChainEx::ReleaseHdrOutput() {
+    D3D9SwapChainEx* owner = this;
+    m_parent->m_hdrSwapchain.compare_exchange_strong(owner, nullptr);
+  }
+
   VkColorSpaceKHR D3D9SwapChainEx::WantedHdrColorSpace() const {
-    return m_device->getCommon()->metaHdrOutput().requestedColorSpace();
+    return IsHdrOutput() ? m_device->getCommon()->metaHdrOutput().requestedColorSpace() : VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
   }
 
   void D3D9SwapChainEx::PromoteHdrBackBuffers() {

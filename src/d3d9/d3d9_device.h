@@ -1216,6 +1216,10 @@ namespace dxvk {
 
     Com<D3D9Surface, false>         m_autoDepthStencil;
 
+    // NV-DXVK start: HDR output
+    // Only the scene swapchain publishes the monitor and luminance used by the renderer.
+    std::atomic<D3D9SwapChainEx*>   m_hdrSwapchain { nullptr };
+    // NV-DXVK end
     Com<D3D9SwapChainEx, false>     m_implicitSwapchain;
 
     const D3D9Options               m_d3d9Options;

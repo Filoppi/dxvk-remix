@@ -30,7 +30,10 @@ output's color space is BT.2020 PQ. The query runs when the monitor changes, whe
 peak metadata counts as 1000 nits. `resolveHdrLuminance` turns the settings and the monitor's peak into the paper white
 and peak white the frame is rendered for.
 
-**Swapchain.** `D3D9SwapChainEx` requests an HDR10 swapchain format (`A2B10G10R10` or `A2R10G10B10` with
+**Swapchain.** The implicit swapchain controls HDR once it presents. For games that only present through additional
+swapchains, the first one to present controls HDR until it is released or invalidated. Other windows use SDR.
+
+`D3D9SwapChainEx` requests an HDR10 swapchain format (`A2B10G10R10` or `A2R10G10B10` with
 `VK_COLOR_SPACE_HDR10_ST2084_EXT`) when HDR is enabled and available, with the SDR formats as the fallback. The game's
 back buffers are promoted to `A16B16G16R16F` so the scene can exceed 1.0 while the game's UI composites over it. The
 promotion happens in place, keeping the game's surface objects, and lasts until the game resets the device. While HDR is

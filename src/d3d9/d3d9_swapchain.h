@@ -205,6 +205,8 @@ namespace dxvk {
     // Requested color space, including requests that fell back to SDR.
     VkColorSpaceKHR           m_hdrColorSpaceRequested = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
 
+    bool IsHdrOutput() const;
+    void ReleaseHdrOutput();
     VkColorSpaceKHR WantedHdrColorSpace() const;
     void PromoteHdrBackBuffers();
     // NV-DXVK end
