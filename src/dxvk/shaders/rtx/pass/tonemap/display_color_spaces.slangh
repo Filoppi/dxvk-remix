@@ -31,7 +31,6 @@ static const float3x3 kDisplay2020To709 = float3x3(
   -0.1245504745f, 1.1328998971f, -0.0083494226f,
   -0.0181507634f, -0.1005788980f, 1.1187296614f);
 
-// D65-preserving expanded BT.709 basis supplied by Filippo Tarpini.
 static const float3x3 BT709_TO_XYZ_EXPANDED_BT709_MAT = float3x3(
   0.9340213211f, 0.0328342863f, 0.0331443926f,
   0.0177500401f, 0.9491055673f, 0.0331443926f,

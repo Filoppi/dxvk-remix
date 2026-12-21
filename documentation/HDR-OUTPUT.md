@@ -15,9 +15,9 @@ The Brightness slider is hidden in HDR, because paper white takes its place. HDR
 on an SDR monitor or Windows HDR is off, and comes back when it is available again. HDR output is always HDR10, because
 DLSS Frame Generation does not support scRGB.
 
-The settings are `rtx.hdr.enabled`, `rtx.hdr.paperWhiteNits`, `rtx.hdr.overridePeakWhite` and `rtx.hdr.peakWhiteNits`.
-Paper white is limited to 48 to 500 nits and never exceeds the peak. A manual peak is limited to 48 to 4000 nits. The
-older `rtx.hdr.paperWhite`, in 80-nit units, is read when `rtx.hdr.paperWhiteNits` is zero.
+The settings are `rtx.hdr.enabled`, `rtx.hdr.paperWhiteNits` and `rtx.hdr.peakWhiteNits`. Paper white is limited to
+48 to 500 nits and never exceeds the peak. A peak white of 0 uses the monitor's peak; any other value is limited to 48 to
+10000 nits.
 
 ## How it works
 

@@ -35,19 +35,14 @@ namespace dxvk {
 
     // The ranges the peak and paper white settings are clamped to. The UI sliders span the same ranges.
     constexpr float kMinPeakWhiteNits = 48.0f;
-    constexpr float kMaxPeakWhiteNits = 4000.0f;
+    constexpr float kMaxPeakWhiteNits = 10000.0f;
     constexpr float kMinPaperWhiteNits = 48.0f;
     constexpr float kMaxPaperWhiteNits = 500.0f;
 
-    // DXGI metadata is validated when the display changes. Only a positive manual peak can override it.
     HdrLuminance resolveHdrLuminance(float displayPeakWhiteNits) {
       const float manualPeak = DxvkHdrOutput::peakWhiteNits();
-      const bool overridePeak = DxvkHdrOutput::overridePeakWhite() && std::isfinite(manualPeak) && manualPeak > 0.0f;
-      const float peak = overridePeak ? std::clamp(manualPeak, kMinPeakWhiteNits, kMaxPeakWhiteNits) : displayPeakWhiteNits;
-
-      const float nits = DxvkHdrOutput::paperWhiteNits();
-      const float requested = std::isfinite(nits) && nits > 0.0f ? nits : DxvkHdrOutput::paperWhite() * 80.0f;
-      const float paper = std::clamp(std::isfinite(requested) ? requested : 203.0f, kMinPaperWhiteNits, kMaxPaperWhiteNits);
+      const float peak = manualPeak > 0.0f ? std::clamp(manualPeak, kMinPeakWhiteNits, kMaxPeakWhiteNits) : displayPeakWhiteNits;
+      const float paper = std::clamp(DxvkHdrOutput::paperWhiteNits(), kMinPaperWhiteNits, kMaxPaperWhiteNits);
       return { std::min(paper, peak), peak };
     }
   }
@@ -191,20 +186,15 @@ namespace dxvk {
     }
     RemixGui::Checkbox("HDR", &enabledObject());
     if (enabled()) {
-      bool overridePeak = overridePeakWhite();
-      {
-        RemixGui::RtxOptionUxWrapper overrideWrapper(&overridePeakWhiteObject());
-        if (RemixGui::Checkbox("Override peak white", &overridePeak)) {
-          RemixGui::CheckRtxOptionPopups(&overridePeakWhiteObject());
-          overridePeakWhiteObject().setDeferred(overridePeak);
-          if (overridePeak && (!std::isfinite(peakWhiteNits()) || peakWhiteNits() <= 0.0f)) {
-            peakWhiteNitsObject().setDeferred(std::clamp(display.peakWhiteNits, kMinPeakWhiteNits, kMaxPeakWhiteNits));
-          }
-        }
+      bool overridePeak = peakWhiteNits() > 0.0f;
+      HdrLuminance luminance = resolveHdrLuminance(display.peakWhiteNits);
+      // The peak white slider below owns the option's reset button.
+      if (RemixGui::Checkbox("Override peak white", &overridePeak)) {
+        RemixGui::CheckRtxOptionPopups(&peakWhiteNitsObject());
+        peakWhiteNitsObject().setDeferred(overridePeak ? luminance.peakWhiteNits : 0.0f);
       }
 
       // Without the override, the disabled slider shows the automatic peak: the DXGI peak, or 1000 nits without one.
-      HdrLuminance luminance = resolveHdrLuminance(display.peakWhiteNits);
       const char* peakFormat = overridePeak
         ? "%.0f nits"
         : (display.metadataValid ? "%.0f nits (DXGI detected)" : "%.0f nits (DXGI unavailable)");

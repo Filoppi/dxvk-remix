@@ -63,10 +63,8 @@ namespace dxvk {
     RTX_OPTION_ARGS("rtx.hdr", bool, enabled, false,
                "Enables HDR output when Windows HDR is active on the game's monitor. Applies to all tone mappers.",
                args.flags = RtxOptionFlags::UserSetting);
-    RTX_OPTION_ARGS("rtx.hdr", float, paperWhiteNits, 0.0f, "Scene and UI paper white in nits. Range 48 to 500, limited to effective peak white. Zero reads the legacy paperWhite configuration (203 nits by default).", args.flags = RtxOptionFlags::UserSetting);
-    RTX_OPTION_ARGS("rtx.hdr", float, peakWhiteNits, 0.0f, "Manual peak-white candidate in nits. Applies only when overridePeakWhite is enabled and this value is positive and finite; then clamped to 48 to 4000 nits. Otherwise uses DXGI metadata.", args.flags = RtxOptionFlags::UserSetting);
-    RTX_OPTION_ARGS("rtx.hdr", bool, overridePeakWhite, false, "Enables manual peak white only together with a positive, finite peakWhiteNits value. Either missing condition uses detected DXGI metadata.", args.flags = RtxOptionFlags::UserSetting);
-    RTX_OPTION("rtx.hdr", float, paperWhite, 2.5375f, "Legacy paper white in 80-nit units, used only when paperWhiteNits is zero. Effective paper white is limited to 48 to 500 nits and the effective peak.");
+    RTX_OPTION_ARGS("rtx.hdr", float, paperWhiteNits, 203.0f, "Brightness of scene and UI white in nits, from 48 to 500. Never above peak white.", args.flags = RtxOptionFlags::UserSetting);
+    RTX_OPTION_ARGS("rtx.hdr", float, peakWhiteNits, 0.0f, "Display peak brightness in nits, from 48 to 10000. 0 uses the peak the display reports.", args.flags = RtxOptionFlags::UserSetting);
 
   private:
     struct DisplayInfo {

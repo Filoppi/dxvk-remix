@@ -1476,8 +1476,7 @@ namespace dxvk {
     m_parent->SynchronizeCsThread();
     // A present status can be reused while older present jobs are still queued.
     // Drain the submission queue and its presenter before replacing their views.
-    m_device->lockSubmission();
-    m_device->unlockSubmission();
+    m_device->synchronizeSubmissions();
     // NV-DXVK end
 
     // Ensure that we can safely destroy the swap chain
