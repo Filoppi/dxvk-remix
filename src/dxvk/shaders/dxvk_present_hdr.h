@@ -22,9 +22,9 @@
 #ifndef DXVK_PRESENT_HDR_H
 #define DXVK_PRESENT_HDR_H
 
-// Decodes the gamma 2.2 working buffer, where 1.0 is paperWhiteNits.
+// Decodes the gamma 2.2 working buffer, where 1.0 is uiWhiteNits.
 // HDR10 uses BT.2020/PQ with 10-bit dithering.
-vec3 encodeHdrOutput(vec3 color, uint outputMode, float paperWhiteNits, vec2 pixelPosition) {
+vec3 encodeHdrOutput(vec3 color, float uiWhiteNits, vec2 pixelPosition) {
   vec3 linear709 = sign(color) * pow(abs(color), vec3(2.2f));
   vec3 linear2020 = max(vec3(
     dot(vec3(0.6274038960f, 0.3292830384f, 0.0433130657f), linear709),
@@ -36,7 +36,7 @@ vec3 encodeHdrOutput(vec3 color, uint outputMode, float paperWhiteNits, vec2 pix
   const float c1 = 3424.0f / 4096.0f;
   const float c2 = 32.0f * (2413.0f / 4096.0f);
   const float c3 = 32.0f * (2392.0f / 4096.0f);
-  vec3 y = pow(linear2020 * (paperWhiteNits / 10000.0f), vec3(m1));
+  vec3 y = pow(linear2020 * (uiWhiteNits / 10000.0f), vec3(m1));
   vec3 pq = pow((c1 + c2 * y) / (1.0f + c3 * y), vec3(m2));
 
   float noise = fract(sin(dot(pixelPosition, vec2(12.9898f, 78.233f))) * 43758.5453f) - 0.5f;

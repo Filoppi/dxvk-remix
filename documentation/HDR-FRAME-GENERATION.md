@@ -15,7 +15,7 @@ game draws later is missing from it.
 ## Encoding and synchronization
 
 At presentation `RtxContext::prepareDLFG` converts the snapshot with the same `DxvkSwapchainBlitter` shaders, rectangles,
-gamma ramp, output mode and paper white as the final image, on its own context so the game's pipeline state is left
+gamma ramp, output mode and UI white as the final image, on its own context so the game's pipeline state is left
 alone. Each virtual back buffer of `DxvkDLFGPresenter` has a matching HUD-less image, following the same acquire and
 present semaphores. The conversion is submitted after the final frame's command list on the graphics queue, and only the
 last submission signals the semaphore that wakes Frame Generation. When graphics and Frame Generation use different

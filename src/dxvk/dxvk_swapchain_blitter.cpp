@@ -108,9 +108,9 @@ namespace dxvk {
   // NV-DXVK start: HDR output
   void DxvkSwapchainBlitter::setHdrOutput(
           uint32_t            mode,
-          float               paperWhiteNits) {
+          float               uiWhiteNits) {
     m_outputMode = mode;
-    m_paperWhiteNits = paperWhiteNits;
+    m_uiWhiteNits = uiWhiteNits;
   }
   // NV-DXVK end
 
@@ -225,7 +225,7 @@ namespace dxvk {
 
     // NV-DXVK start: HDR output
     args.outputMode = m_outputMode;
-    args.paperWhiteNits = m_paperWhiteNits;
+    args.uiWhiteNits = m_uiWhiteNits;
     // NV-DXVK end
 
     ctx->setPushConstantBank(DxvkPushConstantBank::RTX);

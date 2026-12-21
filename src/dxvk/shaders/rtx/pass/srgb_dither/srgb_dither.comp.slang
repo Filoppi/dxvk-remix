@@ -78,7 +78,8 @@ void main(uint2 threadId : SV_DispatchThreadID)
   // Preserve signed HDR colors for gamma-space UI blending. Presentation encodes HDR10.
   if (cb.hdrOutput)
   {
-    const float3 linearColor = clamp(inputColor, float3(-float16Max), float3(float16Max));
+    // The game draws UI white at 1.0. Presentation applies the same white level to the whole buffer.
+    const float3 linearColor = clamp(inputColor * cb.hdrSceneScale, float3(-float16Max), float3(float16Max));
     const float3 encodedColor = cb.performSRGBConversion ? sign(linearColor) * pow(abs(linearColor), float3(1.0f / 2.2f)) : linearColor;
     InOutColorBuffer[threadId] = float4(encodedColor, 1.0f);
     return;

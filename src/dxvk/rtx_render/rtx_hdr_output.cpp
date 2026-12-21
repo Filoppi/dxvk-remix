@@ -39,11 +39,15 @@ namespace dxvk {
     constexpr float kMinPaperWhiteNits = 48.0f;
     constexpr float kMaxPaperWhiteNits = 500.0f;
 
+    constexpr float kMinUiBrightness = 0.25f;
+    constexpr float kMaxUiBrightness = 2.0f;
+
     HdrLuminance resolveHdrLuminance(float displayPeakWhiteNits) {
       const float manualPeak = DxvkHdrOutput::peakWhiteNits();
       const float peak = manualPeak > 0.0f ? std::clamp(manualPeak, kMinPeakWhiteNits, kMaxPeakWhiteNits) : displayPeakWhiteNits;
-      const float paper = std::clamp(DxvkHdrOutput::paperWhiteNits(), kMinPaperWhiteNits, kMaxPaperWhiteNits);
-      return { std::min(paper, peak), peak };
+      const float paper = std::min(std::clamp(DxvkHdrOutput::paperWhiteNits(), kMinPaperWhiteNits, kMaxPaperWhiteNits), peak);
+      const float uiBrightness = std::clamp(DxvkHdrOutput::uiBrightness(), kMinUiBrightness, kMaxUiBrightness);
+      return { paper, peak, std::min(paper * uiBrightness, peak) };
     }
   }
 
@@ -160,11 +164,6 @@ namespace dxvk {
     return resolveHdrLuminance(displayInfo().peakWhiteNits);
   }
 
-  bool DxvkHdrOutput::needsUpdate(bool active, const HdrLuminance& luminance) const {
-    const auto current = renderState();
-    return active != current.active || luminance.peakWhiteNits != current.luminance.peakWhiteNits || luminance.paperWhiteNits != current.luminance.paperWhiteNits;
-  }
-
   void DxvkHdrOutput::setActive(bool active, const HdrLuminance& luminance) {
     float displayPeak;
     {
@@ -172,7 +171,7 @@ namespace dxvk {
       m_render = { active, luminance };
       displayPeak = m_display.peakWhiteNits;
     }
-    Logger::info(str::format("HDR output: ", active ? "active" : "inactive", "; peak white = ", luminance.peakWhiteNits, " nits; paper white = ", luminance.paperWhiteNits, " nits; DXGI peak = ", displayPeak, " nits"));
+    Logger::info(str::format("HDR output: ", active ? "active" : "inactive", "; peak white = ", luminance.peakWhiteNits, " nits; paper white = ", luminance.paperWhiteNits, " nits; UI white = ", luminance.uiWhiteNits, " nits; DXGI peak = ", displayPeak, " nits"));
   }
 
   VkColorSpaceKHR DxvkHdrOutput::requestedColorSpace() const {
@@ -214,6 +213,7 @@ namespace dxvk {
           paperWhiteNitsObject().setDeferred(luminance.paperWhiteNits);
         }
       }
+      RemixGui::SliderFloat("UI brightness", &uiBrightnessObject(), kMinUiBrightness, kMaxUiBrightness, "%.2fx", ImGuiSliderFlags_AlwaysClamp);
     }
   }
 }

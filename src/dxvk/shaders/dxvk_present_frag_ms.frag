@@ -17,7 +17,7 @@ uniform present_info_t {
   ivec2 dst_offset;
   // NV-DXVK start: HDR output
   uint  outputMode;
-  float paper_white_nits;
+  float ui_white_nits;
   // NV-DXVK end
 };
 
@@ -36,7 +36,7 @@ void main() {
 
   // NV-DXVK start: HDR output
   if (outputMode != 0u) {
-    o_color = vec4(encodeHdrOutput(o_color.rgb, outputMode, paper_white_nits, gl_FragCoord.xy), 1.0f);
+    o_color = vec4(encodeHdrOutput(o_color.rgb, ui_white_nits, gl_FragCoord.xy), 1.0f);
     return;
   }
   // NV-DXVK end

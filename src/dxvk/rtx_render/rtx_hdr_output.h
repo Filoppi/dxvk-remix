@@ -33,11 +33,17 @@ namespace dxvk {
   struct HdrLuminance {
     float paperWhiteNits;
     float peakWhiteNits;
+    float uiWhiteNits = paperWhiteNits;
   };
 
   struct HdrRenderState {
     bool active = false;
     HdrLuminance luminance = { 203.0f, 1000.0f };
+
+    bool needsUpdate(bool hdr10, const HdrLuminance& next) const {
+      return active != hdr10 || (hdr10 && (luminance.peakWhiteNits != next.peakWhiteNits ||
+        luminance.paperWhiteNits != next.paperWhiteNits || luminance.uiWhiteNits != next.uiWhiteNits));
+    }
 
     float relativePeak() const {
       return active ? luminance.peakWhiteNits / luminance.paperWhiteNits : 1.0f;
@@ -55,7 +61,6 @@ namespace dxvk {
     bool active() const { return renderState().active; }
     HdrRenderState renderState() const;
     HdrLuminance resolveLuminance() const;
-    bool needsUpdate(bool active, const HdrLuminance& luminance) const;
     void setActive(bool active, const HdrLuminance& luminance);
     VkColorSpaceKHR requestedColorSpace() const;
     void showImguiSettings();
@@ -63,7 +68,8 @@ namespace dxvk {
     RTX_OPTION_ARGS("rtx.hdr", bool, enabled, false,
                "Enables HDR output when Windows HDR is active on the game's monitor. Applies to all tone mappers.",
                args.flags = RtxOptionFlags::UserSetting);
-    RTX_OPTION_ARGS("rtx.hdr", float, paperWhiteNits, 203.0f, "Brightness of scene and UI white in nits, from 48 to 500. Never above peak white.", args.flags = RtxOptionFlags::UserSetting);
+    RTX_OPTION_ARGS("rtx.hdr", float, paperWhiteNits, 203.0f, "Brightness of scene white in nits, from 48 to 500. Never above peak white.", args.flags = RtxOptionFlags::UserSetting);
+    RTX_OPTION_ARGS("rtx.hdr", float, uiBrightness, 1.0f, "Brightness of the game UI and Remix menus relative to paper white. UI white is limited to peak white.", args.flags = RtxOptionFlags::UserSetting);
     RTX_OPTION_ARGS("rtx.hdr", float, peakWhiteNits, 0.0f, "Display peak brightness in nits, from 48 to 10000. 0 uses the peak the display reports.", args.flags = RtxOptionFlags::UserSetting);
 
   private:

@@ -1220,6 +1220,12 @@ namespace dxvk {
     bool skipped = false;
     // NV-DXVK end
 
+    // NV-DXVK start: HDR output
+    // Match the scene already encoded for this frame, including repeat presents while a slider changes.
+    auto& hdrOutput = m_device->getCommon()->metaHdrOutput();
+    const auto frameHdr = hdrOutput.renderState();
+    // NV-DXVK end
+
     for (uint32_t i = 0; i < SyncInterval || i < 1; i++) {
       SynchronizePresent();
 
@@ -1287,14 +1293,13 @@ namespace dxvk {
 
       // NV-DXVK start: HDR output
       const bool hdr10 = m_hdrBackBuffer && info.format.colorSpace == VK_COLOR_SPACE_HDR10_ST2084_EXT;
-      auto& hdrOutput = m_device->getCommon()->metaHdrOutput();
       const HdrLuminance luminance = hdrOutput.resolveLuminance();
-      if (hdrOutput.needsUpdate(hdr10, luminance)) {
+      if (i == 0 && frameHdr.needsUpdate(hdr10, luminance)) {
         // Drain queued scene work before publishing the next frame's output parameters.
         m_parent->SynchronizeCsThread();
         hdrOutput.setActive(hdr10, luminance);
       }
-      m_blitter->setHdrOutput(hdr10 ? 1u : 0u, luminance.paperWhiteNits);
+      m_blitter->setHdrOutput(hdr10, frameHdr.active ? frameHdr.luminance.uiWhiteNits : luminance.paperWhiteNits);
 
       auto& gui = m_device->getCommon()->getImgui();
 

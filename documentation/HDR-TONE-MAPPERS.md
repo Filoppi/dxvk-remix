@@ -63,4 +63,4 @@ keep their hue.
 
 HDR working RGB uses extended Rec.709, so negative components represent colors outside Rec.709. Gamma encoding is
 `sign(x) * abs(x)^(1/2.2)` with the matching signed decode at presentation. HDR10 presentation converts to BT.2020,
-clamps negatives, scales by paper white and applies PQ.
+clamps negatives, scales by UI white and applies PQ.

@@ -26,18 +26,18 @@ namespace dxvk {
     struct OutputSettings {
       Rc<DxvkImageView> gammaView;
       uint32_t outputMode;
-      float paperWhiteNits;
+      float uiWhiteNits;
     };
 
     OutputSettings outputSettings() const {
       assert(!m_gammaDirty);
-      return { m_gammaView, m_outputMode, m_paperWhiteNits };
+      return { m_gammaView, m_outputMode, m_uiWhiteNits };
     }
 
     void setOutputSettings(const OutputSettings& settings) {
       m_gammaView = settings.gammaView;
       m_outputMode = settings.outputMode;
-      m_paperWhiteNits = settings.paperWhiteNits;
+      m_uiWhiteNits = settings.uiWhiteNits;
       m_gammaDirty = false;
     }
     // NV-DXVK end
@@ -78,14 +78,14 @@ namespace dxvk {
     /**
      * \brief Sets HDR encoding for presentation
      *
-     * Reads the gamma 2.2 working buffer with 1.0 at \p paperWhiteNits.
+     * Reads the gamma 2.2 working buffer with 1.0 at \p uiWhiteNits.
      * HDR10 converts to BT.2020/PQ. The SDR gamma ramp is skipped in HDR.
      * \param [in] mode 0: SDR, 1: HDR10
-     * \param [in] paperWhiteNits Nits of back buffer 1.0
+     * \param [in] uiWhiteNits Nits of back buffer 1.0
      */
     void setHdrOutput(
             uint32_t            mode,
-            float               paperWhiteNits);
+            float               uiWhiteNits);
     // NV-DXVK end
 
   private:
@@ -103,13 +103,13 @@ namespace dxvk {
       };
       // NV-DXVK start: HDR output
       uint32_t outputMode;
-      float paperWhiteNits;
+      float uiWhiteNits;
       // NV-DXVK end
     };
 
     // NV-DXVK start: HDR output
     uint32_t            m_outputMode = 0;
-    float               m_paperWhiteNits = 203.0f;
+    float               m_uiWhiteNits = 203.0f;
     // NV-DXVK end
 
     Rc<DxvkDevice>      m_device;

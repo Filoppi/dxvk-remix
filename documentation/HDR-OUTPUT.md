@@ -1,21 +1,23 @@
 # HDR output
 
-Remix can present in HDR10 on a monitor where Windows HDR is on. The scene keeps its highlights above paper white, the
-game's own UI stays at paper white, and the Remix menus stay SDR.
+Remix can present in HDR10 on a monitor where Windows HDR is on. The scene keeps its highlights above paper white.
+The game UI and Remix menus follow paper white by default.
 
 ## For modders and players
 
 1. Turn on Windows HDR for the monitor the game runs on.
 2. Press Alt+X, open the Display tab and tick HDR. The checkbox only appears while that monitor reports HDR.
-3. Set **Paper white** to the brightness of UI white and diffuse white, in nits. 203 is the default.
+3. Set **Paper white** to the brightness of diffuse white, in nits. 203 is the default.
 4. **Peak white** is read from the monitor. Tick **Override peak white** to set it yourself, for example when the
    monitor reports a peak it cannot reach.
+5. **UI brightness** (`rtx.hdr.uiBrightness`) scales UI white from 0.25x to 2x paper white, up to the display peak.
+   At 200 nits paper white, 0.5x puts UI white at 100 nits. Effects drawn with the UI can change too.
 
 The Brightness slider is hidden in HDR, because paper white takes its place. HDR falls back to SDR while the window is
 on an SDR monitor or Windows HDR is off, and comes back when it is available again. HDR output is always HDR10, because
 DLSS Frame Generation does not support scRGB.
 
-The settings are `rtx.hdr.enabled`, `rtx.hdr.paperWhiteNits` and `rtx.hdr.peakWhiteNits`. Paper white is limited to
+The other settings are `rtx.hdr.enabled`, `rtx.hdr.paperWhiteNits` and `rtx.hdr.peakWhiteNits`. Paper white is limited to
 48 to 500 nits and never exceeds the peak. A peak white of 0 uses the monitor's peak; any other value is limited to 48 to
 10000 nits.
 
@@ -32,16 +34,15 @@ and peak white the frame is rendered for.
 `VK_COLOR_SPACE_HDR10_ST2084_EXT`) when HDR is enabled and available, with the SDR formats as the fallback. The game's
 back buffers are promoted to `A16B16G16R16F` so the scene can exceed 1.0 while the game's UI composites over it. The
 promotion happens in place, keeping the game's surface objects, and lasts until the game resets the device. While HDR is
-active the Remix HUD and menus are drawn into the back buffer before presentation, so they land at paper white rather
-than at the PQ maximum.
+active the Remix HUD and menus are drawn into the back buffer before presentation at the same white level as the game UI.
 
 **Working buffer.** The display pass tone maps to a relative peak of peak white / paper white, so 1.0 is paper white. The
-dither pass stores the result as signed gamma 2.2 in extended Rec.709: `sign(x) * abs(x)^(1/2.2)`. Negative channels
+dither pass scales the scene by paper white / UI white before encoding it as signed gamma 2.2 in extended Rec.709: `sign(x) * abs(x)^(1/2.2)`. Negative channels
 represent colors outside Rec.709 and survive the game's UI blending.
 
 **Presentation.** The present shaders share `dxvk_present_hdr.h`: decode gamma 2.2, convert Rec.709 to BT.2020, clamp
-negatives, scale by paper white over 10,000 nits, PQ encode and dither to 10 bits. The SDR gamma ramp is skipped in HDR.
-`DxvkSwapchainBlitter::setHdrOutput` carries the mode and paper white into the push constants.
+negatives, scale by UI white over 10,000 nits, PQ encode and dither to 10 bits. The SDR gamma ramp is skipped in HDR.
+`DxvkSwapchainBlitter::setHdrOutput` carries the mode and UI white into the push constants.
 
 **Known limits.**
 - The promoted back buffer reports `A16B16G16R16F`, so a game that copies its back buffer into a surface of the format
